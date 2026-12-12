@@ -2,3 +2,6 @@
 # Downloaded data stays local
 data/*
 !data/.gitkeep
+
+# Test logs stay local
+logs/*
