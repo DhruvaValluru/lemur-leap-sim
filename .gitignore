@@ -1,0 +1,4 @@
+
+# Downloaded data stays local
+data/*
+!data/.gitkeep
