@@ -219,6 +219,7 @@ not leap.
 - No drag, no branch movement, no arm swing or tail.
 - Landmarks were placed by an AI model from CT projections and checked by the user on
   overlay images, not placed by hand in 3D Slicer.
+  At the review stop the user was given the overlay image paths and the segment table and replied to continue; no corrections to the landmarks were made.
 - The two landmark rounds are both AI placements. Their agreement measures repeatability,
   not accuracy.
 - The LCAT leg bones look short for a 2.76 kg adult. This is the checker's impression from

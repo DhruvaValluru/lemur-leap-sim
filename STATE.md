@@ -1,10 +1,10 @@
 # State
 
 ## Now
-Milestone: 7
-Attempt: 1
-Last good commit: bc9d20c
-Passed: M0-M6 (M2 for 2 of 5 animals)
+Milestone: done
+Attempt: -
+Last good commit: 3e617e2
+Passed: M0-M7 (M2 and later for 2 of 5 animals)
 
 ## Attempts
 (one line per builder run)
@@ -18,6 +18,7 @@ M2 a4-a5: GMOH blind retries (r1 ankle via thin slabs, then r2 mt4 via cross-sec
 M3 a1: closed-form pushoff/calibrate/scale from committed CSV; 245/245; checker PASS
 M5 a1: comparison from committed CSV, 5 published entries web-verified; 254/254; checker PASS
 M6 a1: swap (mass-only hypothetical), re-calibrated c sweep, n=2 scatter; 263/263; checker PASS
+M7 a1: FuncAnimation GIF, README, run_all with fresh-clone test; 272/272; checker PASS
 
 ## Lessons
 (max 8, carried into every builder prompt)

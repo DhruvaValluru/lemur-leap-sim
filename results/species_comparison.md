@@ -100,7 +100,9 @@ power, not bone lengths alone, to explain why.
   is for Galago senegalensis (a 0.250 kg animal), the scan is Galago moholi (0.170 kg).
 - No drag, no branch movement, no arm swing or tail.
 - Landmarks were placed by an AI model from CT projections and checked by the user on
-  overlay images, not placed by hand in 3D Slicer. The two rounds differed by up to 3.6%
+  overlay images, not placed by hand in 3D Slicer.
+  At the review stop the user was given the overlay image paths and the segment table and replied to continue; no corrections to the landmarks were made.
+  The two rounds differed by up to 3.6%
   (GMOH) and 4.3% (LCAT) in a segment length.
 - The published values are of mixed kinds, one is genus-level, one pools two species, and
   none is a measured maximum for the scanned species.
