@@ -3,7 +3,7 @@
 ## Now
 Milestone: 1
 Attempt: 0
-Last good commit: PENDING
+Last good commit: ced23b4
 
 ## Attempts
 (one line per builder run)
