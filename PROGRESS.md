@@ -20,7 +20,7 @@
 - Best angle: 37.03, 42.57, 43.89, 44.79, 44.95 deg for k = 2, 5, 10, 50, 200.
 - takeoff_speed is already implemented; the other three takeoff functions are still M3 stubs.
 
-## M2: bone lengths -- PASSED for 2 of 5 animals (SPEC v3, checker PASS as amended); 3 BLOCKED
+## M2: bone lengths -- PASSED for 2 of 5 animals (SPEC v3, checker PASS as amended); 3 BLOCKED (superseded: LTAR measured later, see audit entry)
 - Tests: 107/107 passing. Landmarks are AI-placed from CT projections in two independent
   rounds (round 1 axis-aligned views, round 2 views rotated 30 deg); values are round means.
 - GMOH_3185: L1 58.09 mm, L2 54.65 mm, L3 31.28 mm, L 0.14402 m, relative leg length
@@ -40,7 +40,7 @@
     voxel). This is fine for lengths, not for anatomical orientation.
 - BLOCKED (see results/landmark_review/blocked.md): HGG_1353 (only the "upper" stack is on
   disk, tibiae cut at the last slice), MMUR_7019 (22 mm partial slab, no limb), LTAR_1902
-  (contrast-stained, bone not separable). Other scans are needed from the user.
+  (contrast-stained, bone not separable). Other scans are needed from the user. (superseded: LTAR measured later, see audit entry)
 - Review stop: the user reviews the overlay images before M3 starts.
 - Method change, user decision 2026-12-13: the user will not place landmarks by hand in
   3D Slicer. Builder subagents place them from CT projections (SPEC v3, sections 3b, 3c,
@@ -71,7 +71,7 @@
   9.21 at c = 0.30, and 12.14 if the record animal's 0.250 kg were the reference mass.
 - Finding: the 2.25 m calibration is an identity by construction, so it is a
   consistency check, not a prediction.
-- HGG_1353, MMUR_7019, LTAR_1902 are blocked (no lengths) and are not modelled.
+- HGG_1353, MMUR_7019, LTAR_1902 are blocked (no lengths) and are not modelled. (superseded: LTAR measured later, see audit entry)
 
 ## M5: species comparison -- PASSED (attempt 1)
 - Tests: 254/254 passing, 0 skipped. Checker PASS.
@@ -81,10 +81,10 @@
   - LCAT A: d 0.1782, k 27.04, range 9.38, rise 4.64.
   - LCAT B: d 0.1782, k 10.68, range 3.56, rise 1.72.
 - Model B matches the published order in the single pairwise comparison (GMOH at or
-  above LCAT); Model A reverses it. One comparison is weak evidence.
+  above LCAT); Model A reverses it. One comparison is weak evidence. (superseded: LTAR measured later, see audit entry)
 - No species-specific maximum leap was found for any scanned species (published values
   are genus-level, pooled, a task range, or a lab value; see results/published_leaps.csv).
-- The Loris talking point is NOT demonstrated: LTAR is blocked and has no model result.
+- The Loris talking point is NOT demonstrated: LTAR is blocked and has no model result. (superseded: LTAR measured later, see audit entry)
 - Files: results/species_comparison.csv, results/species_comparison.md, results/published_leaps.csv.
 
 ## M6: experiments -- PASSED (attempt 1)
@@ -95,13 +95,13 @@
   because k is re-calibrated at each c.
 - Model B LCAT k across the sweep: 9.21, 9.89, 10.68, 11.61, 12.73 body weights. Above 12 at
   c = 0.50.
-- Scatter: n = 2 measured species; no trend can be shown.
+- Scatter: n = 2 measured species; no trend can be shown. (superseded: LTAR measured later, see audit entry)
 - Files: results/exp1_swap, exp2_sensitivity, exp3_scatter (.csv and .png), results/experiments.md.
 
 ## M7: animation, README, run_all -- PASSED (attempt 1)
 - src/leapsim/animate.py: results/leaps.gif (Model B, one leap per measured species, GMOH and
   LCAT; HGG, MMUR, LTAR named in the caption as not measured) and results/leaps.png (both
-  models, Model A dashed, Model B solid).
+  models, Model A dashed, Model B solid). (superseded: LTAR measured later, see audit entry)
 - src/leapsim/run_all.py: `python -m leapsim.run_all` rebuilds every CSV and figure from the
   committed results/segment_lengths.csv; rebuilds that file only when data/dlc and
   data/landmarks are present, else prints a SKIPPED line. Summary block says what needs local data.
@@ -113,6 +113,46 @@
 - Close-out: README.md (Limits) and results/species_comparison.md now state what happened at
   the review stop: the user was given the overlay image paths and the segment table and
   replied to continue; no corrections to the landmarks were made.
+
+## Post-M7 audit (2026-12-13) -- two independent checks done; committed locally, not pushed
+- Wording correction: no human has checked the landmarks (commit 2c8eca7).
+- Scan inventory (results/landmark_checks.md, Part B): all five downloads are complete, one
+  series per animal. HGG_1353 and MMUR_7019 are complete downloads of PARTIAL scans (HGG: every
+  slice named "upper", tibiae cut off; MMUR: 633 slices = 22 mm). LTAR_1902 is a complete,
+  iodine-stained scan. LCAT's "upper" file name was a flag; an image check found the whole animal.
+- Hind-limb check (separate AI check, relayed by the Director): GMOH and LCAT landmarks are on
+  hind limbs (pelvis with obturator foramina, patella, fibula, calcaneus).
+- Published bone lengths (Part C): GMOH L1, L2 = 0.925, 0.950 of published femur, tibia means;
+  LCAT 0.863, 0.914, below the published minimum (unresolved: joint-centre definition plus a
+  smaller animal or a slightly low voxel scale); LTAR 1.005, 1.026 of one 1867 specimen.
+- LTAR measured: two independent rounds on slices and thin slabs of the stained scan.
+  L1 65.12 / 65.04 mm (0.11%), L2 64.72 / 64.55 mm (0.27%), L3 18.90 / 18.05 mm (4.65%); ok with
+  no retry. L = 0.1482 m, L / m^(1/3) = 0.2665. mt4 and ankle are the least certain points.
+- Results rebuilt with three measured species (logs/final_run_all.log). LTAR predicted max range
+  4.68 m (A) / 4.66 m (B), rise 2.32 / 2.31 m, against the published "never seen to leap": the
+  loris talking point is now demonstrated. Rank order A: LCAT > LTAR > GMOH; B: LTAR > GMOH >
+  LCAT; unchanged for c = 0.30 to 0.50. Each model matches 1 of 3 published pairs.
+- Code: render_overlay and the overlay subcommand take --mode, --window, --invert, --joint-box;
+  experiments and animate count measured species from the table; run_swap adds the real LTAR rows
+  beside the hypothetical. Tests 288/288, 0 skipped (logs/final_pytest.log).
+- Hand-written reports rewritten: README.md, results/species_comparison.md, results/experiments.md.
+- Independent AI check of LTAR_1902 (relayed by the Director; results/landmark_checks.md, Part E):
+  PASS WITH CAVEATS, LTAR counts as measured. Hind limb confirmed by tracing the chain from the
+  femoral head to five rays with a divergent hallux. Round-to-round distances: hip 0.15, knee
+  0.44, ankle 0.55, mt4 0.88 mm. mt4 is on the fourth ray in both rounds; the 0.9 mm offset
+  along the ray is the whole L3 difference. Caveats: thin L3 margin (4.65% against 5%); no
+  patella or fibular head positively identified; "reverse chirality" in the manifest; L1 and
+  L2 imply whole bones 3 to 5% longer than the one 1867 specimen (unexplained).
+- The checker's optional suggestion to re-place round 2's mt4 was NOT taken: moving a point to
+  improve agreement after seeing both rounds would be tuning.
+- Mass of DLC 1902: the 0.172 kg used is the median of its 20 adult non-pregnant weights (SPEC
+  rule). The mean of all 60 of its recorded weights is about 185 g (184.7 g). Both numbers were
+  recomputed with leapsim.data before being written here.
+- Final fixes after the whole-repo audit: leaps.gif name tags are coloured, tied to their own
+  dot by a leader and staggered; the height axis starts at the ground; landing labels are
+  coloured with a leader; the exp3_scatter.png caption is wrapped; results/landmark_review/*.png
+  is gitignored; results/experiments.md carries the provenance sentence. No number in any
+  results CSV changed.
 
 ## Assumptions
 - M0: each entry-point module (experiments, animate, run_all) exposes a main() function.
@@ -138,7 +178,7 @@
 - M5: where a paper's own page could not be read (403 or JavaScript challenge), its abstract was read on Europe PMC and that URL is recorded.
 - M5: one published row per species; when the only readable number was genus-level (Galago) or pooled two species (Lemur catta with Eulemur fulvus), it is entered and flagged in refers_to.
 - M6: k_anchor is re-calibrated at each c in the sensitivity sweep (k_anchor = 1 + 2.25 / d_GMOH(c)), so GMOH's vertical rise stays 2.25 m at every c.
-- M6: the swap uses LTAR's mass only (0.172 kg) with GMOH's L / m^(1/3); no leg length is used for the real LTAR and no row is written for it.
+- M6: the swap uses LTAR's mass only (0.172 kg) with GMOH's L / m^(1/3); no leg length is used for the real LTAR and no row is written for it. (superseded: LTAR measured later, see audit entry)
 - M6: run_swap, run_sensitivity and run_scatter take optional table and out_dir arguments (out_dir=None returns the DataFrame without writing files); the hypothetical animal's taxon label is "LTAR mass + GMOH proportions (hypothetical)".
 - M6: the species order in the sweep is compared with the order at c = 0.40; d is computed as L * (1 - c).
 - M7: animate.main() and run_all.main() keep no parameters (M0 signature tests); the work is in animate.make_animation(out_path=None, model="B", c=C_CROUCH, table=None), animate.make_static(out_path=None, c, table=None) and run_all.run(out_dir=None, data_dir=None). out_path=None means results/leaps.gif or results/leaps.png under the repo root, not the current directory.
@@ -148,9 +188,18 @@
 - M7: README licences: no licence was verified for the Dryad weight data beyond "see the Dryad record", and the repo has no licence file; both are stated as such.
 - 2026-12-13 correction (user-ordered SPEC amendment, wording only): the earlier statement that the user had checked the landmarks on overlay images was false. The user was given the overlay paths at a review stop but did not review them. The sentence was replaced in SPEC.md, README.md and results/species_comparison.md. No landmark, number or code changed.
 
+- Audit: experiments.not_measured_note(table) replaces the fixed NOT_MEASURED_NOTE; captions count status == ok in the segment table.
+- Audit: run_swap writes the real LTAR rows (taxon "LTAR") only when LTAR's status is ok; rel_leg_length in exp1_swap.csv is each row's own L / m^(1/3).
+- Audit: render_overlay(joint_box_mm=...) adds one row per landmark of single slices through the midpoint of the two rounds' points; LTAR overlays used mean projections (whole scan at 0.3 mm; leg box at 0.15 mm with 16 mm joint cubes at 0.069 mm, window 15 to 115).
+- Audit: published loris bone lengths are one specimen (RCS No. 4633, "Loris gracilis") from the Paleobiology Database's public data service, citing Mivart 1867; the second specimen filed under the species was left out because its label is "Nycticebus tardigradus".
+- Audit: the LCAT whole-bone estimate (about 133 and 131 mm) and the hind-limb identity check were relayed in the Director's prompt from a separate check; they are recorded in results/landmark_checks.md Part D as relayed, not re-run by the builder.
+
 ## Open items for the user
-- (a) HGG_1353, MMUR_7019, LTAR_1902 need full-body, bone-visible scans before they can be measured.
-- (b) The four overlay PNGs in results/landmark_review/ are on disk but not committed, pending the user's decision (derived from CC BY-NC scans).
-- (c) LCAT leg bones may be short for a 2.76 kg adult; unresolved.
-- (d) RESOLVED 2026-12-13 by rewording: the user stated they did not review the overlay images, so the landmark sentence in SPEC.md (sections 3c and 7), README.md and results/species_comparison.md now says no human has checked the landmarks. A human review of the overlays in results/landmark_review/ is still outstanding.
-- (e) The repo has no licence file and the Dryad data licence was not verified.
+- (a) HGG_1353 and MMUR_7019: the published media are partial scans. They need different scans before they can be measured.
+- (b) The six overlay PNGs in results/landmark_review/ (GMOH, LCAT, LTAR; whole and leg) are on disk, gitignored and not committed (derived from CC BY-NC scans).
+- (c) LCAT L1 and L2 are below the published minimum bone lengths. About 8 mm of the 20 mm femur gap is the joint-centre definition; the rest (smaller animal or low voxel scale) is unresolved.
+- (d) No human has checked any landmark. A human review of the overlays is still outstanding, most of all for LTAR's ankle and mt4 (L3 rounds differ by 4.65%).
+- (e) LTAR's separate AI image check is done (pass with caveats; landmark_checks.md Part E). Its L3 margin is thin (4.65% against 5%) and round 2's mt4 was deliberately not re-placed.
+- (f) The loris bone-length comparison rests on one 1867 specimen read from a database; the original paper was not opened.
+- (g) The repo has no licence file and the Dryad data licence was not verified.
+- (h) The audit changes are committed locally and not pushed; a last check comes first.

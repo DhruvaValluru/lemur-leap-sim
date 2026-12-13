@@ -158,14 +158,23 @@ def write_species_comparison(out_dir=None, c=takeoff.C_CROUCH):
     return comparison, published
 
 
-# ---- M6 experiments. All inputs come from results/segment_lengths.csv. Only GMOH and LCAT
-# have measured legs; no leg length is ever supplied for HGG, MMUR or the real LTAR.
+# ---- M6 experiments. All inputs come from results/segment_lengths.csv. Only animals with
+# status 'ok' there are modelled; no leg length is ever supplied for a blocked animal.
 
 HYPOTHETICAL = "LTAR mass + GMOH proportions (hypothetical)"
 SWAP_MASS_TAXON = "LTAR"
 SENSITIVITY_CS = (0.30, 0.35, 0.40, 0.45, 0.50)
 K_PEAK_LIMIT = 12.0  # top of the published peak takeoff force range, body weights
-NOT_MEASURED_NOTE = "n = 2 measured species; HGG, MMUR, LTAR not measured"
+
+
+def not_measured_note(table=None):
+    """Caption text counted from the segment table: how many species are measured, which are not."""
+    table = measure.load_segment_table() if table is None else table
+    ok = table["status"] == "ok"
+    blocked = ", ".join(table.loc[~ok, "taxon"])
+    return f"n = {int(ok.sum())} measured species" + (f"; {blocked} not measured" if blocked else "")
+
+
 SWAP_COLUMNS = ["taxon", "mass_kg", "rel_leg_length", "L_m", "model", "c"] + MODEL_COLUMNS
 SENSITIVITY_COLUMNS = [
     "c", "k_anchor", "taxon", "model", "d_m", "k", "k_le_12", "best_angle_deg", "max_range_m",
@@ -173,7 +182,8 @@ SENSITIVITY_COLUMNS = [
 ]
 SCATTER_COLUMNS = ["taxon", "kind", "mass_kg", "L_m", "rel_leg_length", "model", "c", "k", "max_range_m"]
 # Okabe-Ito colourblind-safe colours; marker shape and line style separate the two models.
-COLOURS = {"GMOH": "#0072B2", "LCAT": "#D55E00", HYPOTHETICAL: "#009E73"}
+COLOURS = {"GMOH": "#0072B2", "LCAT": "#D55E00", "LTAR": "#CC79A7", "HGG": "#E69F00", "MMUR": "#56B4E9",
+           HYPOTHETICAL: "#009E73"}
 MODEL_MARKERS = {"A": "o", "B": "s"}
 MODEL_LINES = {"A": "-", "B": "--"}
 MODEL_NAMES = {"A": "Model A (same k for all)", "B": "Model B (k scaled by mass)"}
@@ -235,10 +245,11 @@ def _save(fig, df, out_dir, name):
 def run_swap(c=takeoff.C_CROUCH, table=None, out_dir=None):
     """Experiment 1 (swap): a hypothetical animal with LTAR's mass and GMOH's L / m^(1/3).
 
-    L_swap = rel_GMOH * m_LTAR ** (1/3). Only LTAR's MASS is used; the real LTAR leg was not
-    measured, so there is no row for the real LTAR and no comparison with it.
-    Returns GMOH reference rows and the hypothetical rows, both models. If out_dir is given,
-    writes exp1_swap.csv and exp1_swap.png there.
+    L_swap = rel_GMOH * m_LTAR ** (1/3). The hypothetical uses only LTAR's MASS. When the real
+    LTAR leg is measured (status 'ok'), its rows (taxon 'LTAR') are added beside the
+    hypothetical so the two can be compared. rel_leg_length is each row's own L / m^(1/3).
+    Returns GMOH, real LTAR (if measured) and hypothetical rows, both models. If out_dir is
+    given, writes exp1_swap.csv and exp1_swap.png there.
     """
     import pandas as pd
 
@@ -248,28 +259,38 @@ def run_swap(c=takeoff.C_CROUCH, table=None, out_dir=None):
     m_swap = float(table.set_index("taxon").loc[SWAP_MASS_TAXON, "mass_kg"])
     rel = anchor["L_m"] / anchor["mass_kg"] ** (1 / 3)
     k_anchor = _k_anchor(seg, c)
-    animals = [(ANCHOR_TAXON, anchor["mass_kg"], anchor["L_m"]), (HYPOTHETICAL, m_swap, rel * m_swap ** (1 / 3))]
+    animals = [(ANCHOR_TAXON, anchor["mass_kg"], anchor["L_m"])]
+    if SWAP_MASS_TAXON in seg.index:
+        animals.append((SWAP_MASS_TAXON, seg.loc[SWAP_MASS_TAXON, "mass_kg"], seg.loc[SWAP_MASS_TAXON, "L_m"]))
+    animals.append((HYPOTHETICAL, m_swap, rel * m_swap ** (1 / 3)))
     rows = [
-        dict(taxon=name, mass_kg=m, rel_leg_length=rel, L_m=L, model=model, c=c,
+        dict(taxon=name, mass_kg=m, rel_leg_length=L / m ** (1 / 3), L_m=L, model=model, c=c,
              **_solve(L, m, model, c, k_anchor, anchor["mass_kg"]))
         for name, m, L in animals for model in MODELS
     ]
     df = pd.DataFrame(rows, columns=SWAP_COLUMNS)
     if out_dir is not None:
-        _save(_plot_swap(df, c), df, out_dir, "exp1_swap")
+        _save(_plot_swap(df, c, not_measured_note(table)), df, out_dir, "exp1_swap")
     return df
 
 
-def _plot_swap(df, c):
+def _plot_swap(df, c, note):
+    names = list(dict.fromkeys(df.taxon))
+    real = SWAP_MASS_TAXON in names
     fig, ax = _figure(
         "Experiment 1: loris mass with bushbaby leg proportions",
-        f"c = {c:.2f} (ASSUMPTION). {NOT_MEASURED_NOTE}.\n"
-        "The real loris leg was not measured, so the hypothetical cannot be compared with the real loris.",
-        figsize=(7.5, 5.6),
+        f"c = {c:.2f} (ASSUMPTION). {note}.\n"
+        + ("Real loris (measured leg) beside the hypothetical (loris mass, bushbaby proportions) and the bushbaby."
+           if real else
+           "The real loris leg was not measured, so the hypothetical cannot be compared with the real loris."),
+        figsize=(8.6, 5.6),
     )
-    names = [ANCHOR_TAXON, HYPOTHETICAL]
-    ticks = [f"GMOH (measured)\n{df[df.taxon == ANCHOR_TAXON].mass_kg.iloc[0]:.3f} kg",
-             f"LTAR mass + GMOH proportions\n(hypothetical) {df[df.taxon == HYPOTHETICAL].mass_kg.iloc[0]:.3f} kg"]
+
+    def tick(name):
+        r = df[df.taxon == name].iloc[0]
+        head = "LTAR mass + GMOH proportions\n(hypothetical)" if name == HYPOTHETICAL else f"{name} (measured)\n"
+        return f"{head} {r.mass_kg:.3f} kg, L {r.L_m * 1000:.1f} mm"
+
     width = 0.36
     for j, model in enumerate(MODELS):
         for i, name in enumerate(names):
@@ -286,8 +307,8 @@ def _plot_swap(df, c):
                        Patch(facecolor="#eeeeee", edgecolor="black", hatch="//", label=MODEL_NAMES["B"]),
                        Patch(facecolor="white", edgecolor=COLOURS[HYPOTHETICAL], linewidth=1.8,
                              label="hollow bar = hypothetical animal")],
-              loc="upper center", fontsize=8.5, framealpha=0.95)
-    ax.set_xticks(range(len(names)), ticks)
+              loc="upper center", ncol=3, fontsize=8.5, framealpha=0.95)
+    ax.set_xticks(range(len(names)), [tick(n) for n in names], fontsize=8.5)
     ax.set_ylabel("Predicted maximum leap range (m)")
     ax.set_ylim(0, df.max_range_m.max() * 1.5)
     ax.grid(axis="x", visible=False)
@@ -311,6 +332,7 @@ def run_sensitivity(cs=SENSITIVITY_CS, table=None, out_dir=None):
     """
     import pandas as pd
 
+    table = measure.load_segment_table() if table is None else table
     seg = _measured(table)
     m_anchor = seg.loc[ANCHOR_TAXON, "mass_kg"]
 
@@ -332,24 +354,26 @@ def run_sensitivity(cs=SENSITIVITY_CS, table=None, out_dir=None):
             rows.extend(group)
     df = pd.DataFrame(rows, columns=SENSITIVITY_COLUMNS)
     if out_dir is not None:
-        _save(_plot_sensitivity(df), df, out_dir, "exp2_sensitivity")
+        _save(_plot_sensitivity(df, not_measured_note(table)), df, out_dir, "exp2_sensitivity")
     return df
 
 
-def _plot_sensitivity(df):
+def _plot_sensitivity(df, note):
     fig, ax = _figure(
         "Experiment 2: predicted range as the crouch assumption c changes",
-        f"c is an ASSUMPTION. k_anchor is re-calibrated at each c.\n{NOT_MEASURED_NOTE}.\n"
+        f"c is an ASSUMPTION. k_anchor is re-calibrated at each c.\n{note}.\n"
         "GMOH is the calibration animal, so its Model A and Model B lines are the same.",
         figsize=(7.5, 5.6),
     )
     for taxon in sorted(set(df.taxon)):
         for model in MODELS:
+            if taxon == ANCHOR_TAXON and model == "B":
+                continue   # identical to its Model A line
             g = df[(df.taxon == taxon) & (df.model == model)].sort_values("c")
             ax.plot(g.c, g.max_range_m, MODEL_LINES[model], marker=MODEL_MARKERS[model], color=COLOURS[taxon],
                     markersize=9 if model == "A" else 5.5, linewidth=1.8,
                     markerfacecolor=COLOURS[taxon] if model == "A" else "white", markeredgewidth=1.6,
-                    label=f"{taxon}, Model {model}")
+                    label=f"{taxon}, Models A and B" if taxon == ANCHOR_TAXON else f"{taxon}, Model {model}")
     ax.set_xticks(sorted(set(df.c)))
     ax.set_xlabel("c (ASSUMPTION): crouched hip-to-toe distance / leg length")
     ax.set_ylabel("Predicted maximum leap range (m)")
@@ -362,8 +386,9 @@ def _plot_sensitivity(df):
 def run_scatter(c=takeoff.C_CROUCH, table=None, out_dir=None):
     """Experiment 3 (scatter): relative leg length L / m^(1/3) against predicted max range.
 
-    Rows: the two measured species (kind 'measured') and the swap animal (kind
-    'hypothetical'), both models. Two measured points cannot support a trend or correlation.
+    Rows: every measured species (kind 'measured') and the swap animal (kind 'hypothetical'),
+    both models. A handful of measured points cannot support a trend or correlation, so no
+    line is fitted and no statistic is computed.
     """
     import pandas as pd
 
@@ -378,33 +403,45 @@ def run_scatter(c=takeoff.C_CROUCH, table=None, out_dir=None):
              for r in swap[swap.taxon == HYPOTHETICAL].itertuples()]
     df = pd.DataFrame(rows, columns=SCATTER_COLUMNS)
     if out_dir is not None:
-        _save(_plot_scatter(df, c), df, out_dir, "exp3_scatter")
+        _save(_plot_scatter(df, c, not_measured_note(table)), df, out_dir, "exp3_scatter")
     return df
 
 
-def _plot_scatter(df, c):
+def _plot_scatter(df, c, note):
     from matplotlib.lines import Line2D
 
+    measured = df[df.kind == "measured"]
+    taxa = list(dict.fromkeys(measured.taxon))
     fig, ax = _figure(
         "Experiment 3: relative leg length against predicted range",
-        f"c = {c:.2f} (ASSUMPTION). {NOT_MEASURED_NOTE}.\n"
-        "Two measured animals cannot show a trend. The hollow marker is a hypothetical, not a measured animal.",
-        figsize=(7.5, 5.8),
+        f"c = {c:.2f} (ASSUMPTION). {note}.\n"
+        f"{len(taxa)} measured animals cannot show a trend: no line is fitted.\n"
+        "The hollow marker is a hypothetical, not a measured animal.",
+        figsize=(8.2, 5.8),
     )
-    for r in df[df.kind == "measured"].itertuples():
+    for r in measured.itertuples():
         ax.plot(r.rel_leg_length, r.max_range_m, MODEL_MARKERS[r.model], color=COLOURS[r.taxon],
                 markersize=11 if r.model == "A" else 7, markeredgecolor="black", markeredgewidth=0.8,
                 linestyle="none", zorder=3 if r.model == "A" else 4)
     for r in df[df.kind == "hypothetical"].itertuples():
         ax.plot(r.rel_leg_length, r.max_range_m, "D", markersize=20, markerfacecolor="none",
                 markeredgecolor=COLOURS[HYPOTHETICAL], markeredgewidth=2, linestyle="none", zorder=2)
-    lcat = df[df.taxon == "LCAT"].set_index("model")
     gmoh = df[df.taxon == ANCHOR_TAXON].set_index("model")
     hyp = df[df.kind == "hypothetical"].set_index("model")
-    for model in MODELS:
-        ax.annotate(f"LCAT, Model {model}: {lcat.loc[model, 'max_range_m']:.2f} m",
-                    (lcat.loc[model, "rel_leg_length"], lcat.loc[model, "max_range_m"]),
-                    xytext=(12, 0), textcoords="offset points", va="center", fontsize=9)
+    lo, hi = df.rel_leg_length.min(), df.rel_leg_length.max()
+    mid = (lo + hi) / 2
+    for taxon in taxa:
+        if taxon == ANCHOR_TAXON:
+            continue
+        rows = df[df.taxon == taxon].set_index("model")
+        right = rows.loc["A", "rel_leg_length"] < mid   # label on the side with room
+        up = rows.loc["A", "max_range_m"] >= rows.loc["B", "max_range_m"]
+        for model in MODELS:
+            dy = (14 if (model == "A") == up else -14) if not right else 0
+            ax.annotate(f"{taxon}, Model {model}: {rows.loc[model, 'max_range_m']:.2f} m",
+                        (rows.loc[model, "rel_leg_length"], rows.loc[model, "max_range_m"]),
+                        xytext=(12 if right else 10, dy), textcoords="offset points", va="center",
+                        ha="left", fontsize=9, color=COLOURS[taxon])
     ax.annotate(f"GMOH, Models A and B: {gmoh.loc['A', 'max_range_m']:.2f} m\n(same point by calibration)",
                 (gmoh.loc["A", "rel_leg_length"], gmoh.loc["A", "max_range_m"]),
                 xytext=(-16, 26), textcoords="offset points", ha="right", va="bottom", fontsize=9,
@@ -414,18 +451,17 @@ def _plot_scatter(df, c):
                 (gmoh.loc["A", "rel_leg_length"], gmoh.loc["A", "max_range_m"]),
                 xytext=(-16, -30), textcoords="offset points", ha="right", va="top", fontsize=9,
                 color=COLOURS[HYPOTHETICAL], arrowprops=dict(arrowstyle="-", color=COLOURS[HYPOTHETICAL], linewidth=0.8))
-    handles = [
-        Line2D([], [], marker="o", color=COLOURS["GMOH"], linestyle="none", markersize=9, label="GMOH (measured)"),
-        Line2D([], [], marker="o", color=COLOURS["LCAT"], linestyle="none", markersize=9, label="LCAT (measured)"),
+    handles = [Line2D([], [], marker="o", color=COLOURS[t], linestyle="none", markersize=9, label=f"{t} (measured)")
+               for t in taxa]
+    handles += [
         Line2D([], [], marker="o", color="#888888", linestyle="none", markersize=10, label="circle = Model A"),
         Line2D([], [], marker="s", color="#888888", linestyle="none", markersize=7, label="square = Model B"),
         Line2D([], [], marker="D", markerfacecolor="none", markeredgecolor=COLOURS[HYPOTHETICAL], markeredgewidth=2,
                linestyle="none", markersize=11, label="hollow diamond = hypothetical"),
     ]
-    ax.legend(handles=handles, loc="upper right", fontsize=8.5, framealpha=0.95)
-    lo, hi = df.rel_leg_length.min(), df.rel_leg_length.max()
-    ax.set_xlim(lo - 0.25 * (hi - lo), hi + 0.25 * (hi - lo))
-    ax.set_ylim(0, df.max_range_m.max() * 1.3)
+    ax.legend(handles=handles, loc="upper left", fontsize=8.5, framealpha=0.95)
+    ax.set_xlim(lo - 0.25 * (hi - lo), hi + 0.45 * (hi - lo))
+    ax.set_ylim(0, df.max_range_m.max() * 1.45)
     ax.set_xlabel("Relative leg length L / m^(1/3)  (m / kg^(1/3))")
     ax.set_ylabel("Predicted maximum leap range (m)")
     fig.tight_layout(rect=(0, 0, 1, 0.97))

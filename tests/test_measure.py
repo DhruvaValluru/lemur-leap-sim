@@ -240,7 +240,11 @@ def test_load_segment_table_real():
     assert all(isinstance(v, str) for v in df["dlc_id"])
     assert set(df["status"]) == {"ok", "blocked"}
     ok = measure.ok_segment_rows(df)
-    assert sorted(ok["taxon"]) == ["GMOH", "LCAT"]
+    assert sorted(ok["taxon"]) == ["GMOH", "LCAT", "LTAR"]
+    blocked = df[df["status"] == "blocked"]
+    assert sorted(blocked["taxon"]) == ["HGG", "MMUR"]
+    assert blocked[["L1_m", "L2_m", "L3_m", "L_m", "rel_leg_length", "L1_over_L2",
+                    "max_round_diff_pct"]].isna().all().all()
     assert ok[["L1_m", "L2_m", "L3_m", "L_m", "mass_kg"]].notna().all().all()
     g = ok[ok["taxon"] == "GMOH"].iloc[0]
     assert g["dlc_id"] == "3185"

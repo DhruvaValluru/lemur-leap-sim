@@ -40,6 +40,12 @@ _NUM = re.compile(r"(\d+)\.tiff?$", re.IGNORECASE)
 # view name -> (projection axis in the [z, y, x] array, horizontal axis, vertical axis)
 VIEWS = {"xy": (0, "x", "y"), "xz": (1, "x", "z"), "yz": (2, "y", "z")}
 _AX = {"x": 0, "y": 1, "z": 2}
+# render modes: mip = bone threshold + maximum intensity (the default);
+# raw-mip = maximum intensity, no threshold; minip = minimum intensity inside
+# the body mask (for contrast-stained scans where bone is darker than muscle);
+# mean = average intensity; slice = the single central slice along each axis.
+MODES = ("mip", "raw-mip", "minip", "mean", "slice")
+PERCENTILES = (1, 5, 25, 50, 75, 95, 99)
 
 
 # ---------------------------------------------------------------- reading
@@ -254,6 +260,103 @@ def mip_views(vol, eff_voxel_mm, origin_mm=(0.0, 0.0, 0.0), threshold=None):
     return out
 
 
+def air_threshold(vol, override=None):
+    """Grey value separating air/background from the specimen: one Otsu split
+    on (a subsample of) all voxels. Pass override to use a fixed value."""
+    if override is not None:
+        return float(override)
+    flat = vol.reshape(-1)
+    vals = flat[:: max(1, flat.size // 2_000_000)]
+    if vals.size < 2 or vals.min() == vals.max():
+        return 0.0
+    return _otsu(vals)
+
+
+def body_mask(vol, air=None):
+    """Boolean mask of voxels inside the specimen: above the air threshold,
+    with holes filled slice by slice (each z slice), so dark bone enclosed by
+    brighter tissue counts as body while the air outside does not."""
+    thr = air_threshold(vol, air)
+    mask = vol > thr
+    for k in range(mask.shape[0]):
+        if mask[k].any():
+            mask[k] = ndimage.binary_fill_holes(mask[k])
+    return mask
+
+
+def intensity_summary(vol, mask=None):
+    """{percentile: raw grey value} for PERCENTILES inside mask (None = the
+    body mask). Empty dict when the mask is empty."""
+    if mask is None:
+        mask = body_mask(vol)
+    vals = vol[mask]
+    if vals.size == 0:
+        return {}
+    vals = vals[:: max(1, vals.size // 5_000_000)]
+    return {int(q): float(v) for q, v in zip(PERCENTILES, np.percentile(vals, PERCENTILES))}
+
+
+def project_views(vol, eff_voxel_mm, origin_mm=(0.0, 0.0, 0.0), mode="mip", threshold=None,
+                  mask=None, air=None):
+    """Three orthogonal views of vol in one of MODES, same layout as mip_views.
+
+    minip: minimum over the voxels inside the body mask only (air ignored);
+    each view also carries "valid" (True where the ray crosses the body) and
+    pixels outside it are 0. slice: the central slice along each axis, its
+    position in "pos_mm". mean: plain average through the whole thickness.
+    """
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
+    if mode == "mip":
+        out = mip_views(vol, eff_voxel_mm, origin_mm, threshold=threshold)
+        for v in out.values():
+            v["mode"] = mode
+        return out
+    if mode == "minip":
+        if mask is None:
+            mask = body_mask(vol, air)
+        big = np.iinfo(vol.dtype).max if np.issubdtype(vol.dtype, np.integer) else np.inf
+        work = np.where(mask, vol, big)
+    out = {}
+    for name, (axis, h, v) in VIEWS.items():
+        view = {"h": h, "v": v, "h0": float(origin_mm[_AX[h]]), "v0": float(origin_mm[_AX[v]]),
+                "mode": mode}
+        if mode == "raw-mip":
+            img = vol.max(axis=axis)
+        elif mode == "mean":
+            img = vol.mean(axis=axis, dtype=np.float32)
+        elif mode == "slice":
+            k = vol.shape[axis] // 2
+            img = np.take(vol, k, axis=axis)
+            along = "zyx"[axis]
+            view["pos_mm"] = float(origin_mm[_AX[along]]) + k * eff_voxel_mm
+            view["along"] = along
+        else:  # minip
+            valid = mask.any(axis=axis)
+            img = np.where(valid, work.min(axis=axis), 0).astype(vol.dtype)
+            view["valid"] = valid
+        view["img"] = img
+        out[name] = view
+    return out
+
+
+def to_display(img, window=None, invert=False, valid=None):
+    """Grey values -> display values in [0, 1]. window = (low, high) in raw
+    grey units; None = percentiles 1 and 99 of the valid (or nonzero) pixels.
+    invert flips the scale (dark structures drawn bright). Returns (disp, (low, high))."""
+    if window is None:
+        sel = img[valid] if valid is not None else img[img > 0]
+        lo, hi = (float(v) for v in np.percentile(sel, [1, 99])) if sel.size else (0.0, 1.0)
+    else:
+        lo, hi = float(window[0]), float(window[1])
+    if hi <= lo:
+        hi = lo + 1.0
+    disp = np.clip((np.asarray(img, dtype=float) - lo) / (hi - lo), 0.0, 1.0)
+    if invert:
+        disp = 1.0 - disp
+    return disp, (lo, hi)
+
+
 def pixel_to_mm(view, row, col, eff_voxel_mm):
     """(h mm, v mm) of a pixel in one mip_views() entry."""
     return view["h0"] + col * eff_voxel_mm, view["v0"] + row * eff_voxel_mm
@@ -276,7 +379,8 @@ def _nice_step(span):
     return 100
 
 
-def _draw_view(ax, view, eff, prime, point_sets):
+def _draw_view(ax, view, eff, prime, point_sets, window=None, invert=False):
+    """Returns the (low, high) display window used, in raw grey units."""
     from matplotlib.ticker import MultipleLocator
 
     img = view["img"]
@@ -287,10 +391,17 @@ def _draw_view(ax, view, eff, prime, point_sets):
         view["v0"] + (nr - 0.5) * eff,
         view["v0"] - eff / 2,
     ]
-    nz = img[img > 0]
-    vmax = float(np.percentile(nz, 99.5)) if nz.size else 1.0
-    vmin = float(nz.min()) * 0.8 if nz.size else 0.0
-    ax.imshow(img, cmap="gray", extent=ext, origin="upper", vmin=vmin, vmax=max(vmax, vmin + 1),
+    if window is None and view.get("mode", "mip") == "mip":
+        nz = img[img > 0]
+        vmax = float(np.percentile(nz, 99.5)) if nz.size else 1.0
+        vmin = float(nz.min()) * 0.8 if nz.size else 0.0
+        window = (vmin, max(vmax, vmin + 1))
+    valid = view.get("valid")
+    disp, used = to_display(img, window, invert, valid)
+    cmap = _plt().get_cmap("gray").with_extremes(bad=(0.0, 0.12, 0.3))  # outside the body mask
+    if valid is not None:
+        disp = np.ma.masked_where(~valid, disp)
+    ax.imshow(disp, cmap=cmap, extent=ext, origin="upper", vmin=0.0, vmax=1.0,
               interpolation="nearest", aspect="equal")
     major = _nice_step(max(nc, nr) * eff)
     for axis in (ax.xaxis, ax.yaxis):
@@ -316,6 +427,7 @@ def _draw_view(ax, view, eff, prime, point_sets):
                         color=color, fontsize=7)
     ax.set_xlim(ext[0], ext[1])
     ax.set_ylim(ext[2], ext[3])
+    return used
 
 
 def _figsize(img, max_in=16.0, min_in=5.0):
@@ -332,8 +444,15 @@ def _as_points(points):
 
 
 def render_mips(vol, eff_voxel_mm, origin_mm, out_prefix, rot_deg=0, rot_axis=None,
-                points=None, title="", threshold=None, center_mm=None):
-    """Save three orthogonal bone MIPs as <out_prefix>_{xy,xz,yz}.png.
+                points=None, title="", threshold=None, center_mm=None, mode="mip",
+                invert=False, window=None, window_pct=False, air=None):
+    """Save three orthogonal views as <out_prefix>_{xy,xz,yz}.png.
+
+    mode is one of MODES (default "mip": bone threshold + maximum intensity).
+    window = (low, high) display window in raw grey units, or, with
+    window_pct=True, in percentiles of the voxels inside the body mask.
+    invert flips the grey scale. air overrides the body-mask air threshold.
+    The sidecar JSON also carries the in-body intensity percentiles.
 
     Ticks and grid are absolute mm. With rot_deg != 0 the volume is rotated
     about rot_axis through center_mm (default: volume centre) first, the axes
@@ -358,13 +477,41 @@ def render_mips(vol, eff_voxel_mm, origin_mm, out_prefix, rot_deg=0, rot_axis=No
     else:
         center = None
         rot_txt = "rot 0 deg (axis-aligned)"
-    views = mip_views(vol, eff_voxel_mm, origin_mm, threshold=thr)
+    air_thr = air_threshold(vol, air)
+    if mode == "minip" or (window is not None and window_pct):
+        mask = body_mask(vol, air_thr)
+        summary = intensity_summary(vol, mask)
+    else:  # mask only needed for the printed summary: a subsample is enough
+        sub = int(np.ceil((vol.size / 4e6) ** (1 / 3))) if vol.size > 4e6 else 1
+        small = vol[::sub, ::sub, ::sub]
+        mask = None
+        summary = intensity_summary(small, body_mask(small, air_thr))
+    if window is not None:
+        window = (float(window[0]), float(window[1]))
+        if window_pct:
+            vals = vol[mask]
+            if vals.size == 0:
+                raise ValueError("percentile window needs a non-empty body mask")
+            window = tuple(float(v) for v in np.percentile(vals, window))
+    views = project_views(vol, eff_voxel_mm, origin_mm, mode=mode, threshold=thr, mask=mask)
+    del mask
     paths = []
+    used = {}
     for name, view in views.items():
         fig, ax = plt.subplots(figsize=_figsize(view["img"]))
-        _draw_view(ax, view, eff_voxel_mm, "'" if rotated else "", [(pts, "o", "red", "")])
+        lo, hi = _draw_view(ax, view, eff_voxel_mm, "'" if rotated else "",
+                            [(pts, "o", "red", "")], window=window, invert=invert)
+        used[name] = [lo, hi]
+        mode_txt = f"mode {mode}"
+        if mode == "mip":
+            mode_txt += f" (bone thr {thr:.0f})"
+        elif mode == "minip":
+            mode_txt += f" (inside body mask, air thr {air_thr:.0f})"
+        elif mode == "slice":
+            mode_txt += f" ({view['along']}{chr(39) if rotated else ''} = {view['pos_mm']:.3f} mm)"
         ax.set_title(
-            f"{title} | MIP {name} | eff voxel {eff_voxel_mm:.4f} mm | bone thr {thr:.0f}\n"
+            f"{title} | {name} | eff voxel {eff_voxel_mm:.4f} mm | {mode_txt} | "
+            f"window {lo:.0f} to {hi:.0f} raw{' | inverted' if invert else ''}\n"
             f"{rot_txt}\n{CONVENTION}",
             fontsize=8,
         )
@@ -378,6 +525,12 @@ def render_mips(vol, eff_voxel_mm, origin_mm, out_prefix, rot_deg=0, rot_axis=No
         "eff_voxel_mm": float(eff_voxel_mm),
         "origin_mm": [float(v) for v in origin_mm],
         "bone_threshold": thr,
+        "mode": mode,
+        "invert": bool(invert),
+        "window_raw": used,
+        "air_threshold": air_thr,
+        "body_percentiles_raw": {str(k): v for k, v in summary.items()},
+        "slice_pos_mm": {n: v["pos_mm"] for n, v in views.items() if "pos_mm" in v} or None,
         "rot_deg": float(rot_deg or 0),
         "rot_axis": rot_axis if rotated else None,
         "center_mm": [float(v) for v in center] if rotated else None,
@@ -389,20 +542,39 @@ def render_mips(vol, eff_voxel_mm, origin_mm, out_prefix, rot_deg=0, rot_axis=No
 
 
 def render_overlay(scan_dir, points_r1, points_r2, out_png, target_voxel_mm=0.3, threshold=None,
-                   leg_margin_mm=None):
-    """One PNG: skeleton MIP from two angles at right angles (projections along
+                   leg_margin_mm=None, mode="mip", window=None, invert=False, joint_box_mm=None,
+                   joint_voxel_mm=None):
+    """One PNG: the scan from two angles at right angles (projections along
     the two shortest volume axes) with both rounds' points and segment lines.
     Round 1 = red circles, round 2 = yellow crosses. Either round may be None.
 
+    mode: one of MODES. "mip" (default) is the bone-threshold skeleton MIP; a
+    stained scan shows nothing that way, so use "mean" (or "slice") there.
+    window: (low, high) display window in raw grey units for every panel;
+    None = automatic. invert flips the grey scale.
+
     leg_margin_mm: when given, only the box around all the points plus this
     margin (mm) is read, and all three projections of that box are drawn, so
-    bone outside the leg's box cannot hide the leg."""
+    bone outside the leg's box cannot hide the leg.
+
+    joint_box_mm: when given, one extra row per landmark label: the three
+    single slices through the midpoint of the two rounds' points, from a cube
+    of this width (mm) read at joint_voxel_mm (default: target_voxel_mm).
+    Points are drawn projected onto each slice."""
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
     plt = _plt()
     scan_dir = Path(scan_dir)
     sets = [(_as_points(points_r1), "o", "red", " r1"), (_as_points(points_r2), "x", "yellow", " r2")]
+
+    def project(vol, eff, origin):
+        if mode == "mip":
+            return mip_views(vol, eff, origin, threshold=threshold)
+        return project_views(vol, eff, origin, mode=mode)
+
     if leg_margin_mm is None:
         vol, _, eff = load_downsampled(scan_dir, target_voxel_mm)
-        views = mip_views(vol, eff, (0.0, 0.0, 0.0), threshold=threshold)
+        views = project(vol, eff, (0.0, 0.0, 0.0))
         order = np.argsort(vol.shape)[:2]  # the two shortest array axes
         names = [n for n, (axis, _, _) in VIEWS.items() if axis in order]
     else:
@@ -411,20 +583,46 @@ def render_overlay(scan_dir, points_r1, points_r2, out_png, target_voxel_mm=0.3,
             raise ValueError("leg_margin_mm needs at least one landmark point")
         lo, hi = allp.min(axis=0) - leg_margin_mm, allp.max(axis=0) + leg_margin_mm
         vol, origin, eff = crop_subvolume(scan_dir, (lo + hi) / 2, hi - lo, target_voxel_mm)
-        views = mip_views(vol, eff, origin, threshold=threshold)
+        views = project(vol, eff, origin)
         names = list(VIEWS)
-    sizes = [_figsize(views[n]["img"], max_in=12.0) for n in names]
-    fig, axes = plt.subplots(1, len(names),
-                             figsize=(sum(s[0] for s in sizes), max(s[1] for s in sizes)),
-                             gridspec_kw={"width_ratios": [s[0] for s in sizes]})
-    for ax, n in zip(axes, names):
-        _draw_view(ax, views[n], eff, "", sets)
-        ax.set_title(f"MIP {n}", fontsize=9)
+    del vol
+    label = "MIP" if mode == "mip" else mode
+    panels = [[(views[n], eff, f"{label} {n}") for n in names]]
+    if joint_box_mm is not None:
+        for l in LABELS:
+            found = [np.asarray(pts[l], dtype=float) for pts, _, _, _ in sets if l in pts]
+            if not found:
+                continue
+            centre = np.mean(found, axis=0)
+            jvol, jorigin, jeff = crop_subvolume(scan_dir, centre, joint_box_mm,
+                                                 joint_voxel_mm or target_voxel_mm)
+            jviews = project_views(jvol, jeff, jorigin, mode="slice")
+            panels.append([(jviews[n], jeff,
+                            f"{l}: slice {n} at {jviews[n]['along']} = {jviews[n]['pos_mm']:.2f} mm")
+                           for n in VIEWS])
+    if len(panels) == 1:
+        sizes = [_figsize(views[n]["img"], max_in=12.0) for n in names]
+        fig, axes = plt.subplots(1, len(names),
+                                 figsize=(sum(s[0] for s in sizes), max(s[1] for s in sizes)),
+                                 gridspec_kw={"width_ratios": [s[0] for s in sizes]})
+        grid = [list(axes)]
+    else:
+        ncol = max(len(row) for row in panels)
+        fig, axes = plt.subplots(len(panels), ncol, figsize=(5.2 * ncol, 5.0 * len(panels)), squeeze=False)
+        grid = [list(r) for r in axes]
+    for row_axes, row in zip(grid, panels):
+        for ax, (view, v_eff, title) in zip(row_axes, row):
+            _draw_view(ax, view, v_eff, "", sets, window=window, invert=invert)
+            ax.set_title(title, fontsize=9)
+        for ax in row_axes[len(row):]:
+            ax.axis("off")
     fig.suptitle(
         f"{scan_dir.name} | eff voxel {eff:.4f} mm | r1 = red o, r2 = yellow x | "
         f"lines: hip-knee, knee-ankle, ankle-mt4\n{CONVENTION}",
         fontsize=9,
     )
+    if len(panels) > 1:
+        fig.tight_layout(rect=(0, 0, 1, 0.97))
     Path(out_png).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_png, dpi=110, bbox_inches="tight")
     plt.close(fig)

@@ -1,7 +1,7 @@
 """Figures and animation (SPEC M7).
 
-One leap per MEASURED species (GMOH and LCAT). HGG, MMUR and LTAR have no measured leg, so
-they are named in the caption and never drawn. No TIFFs, no data/, no network.
+One leap per MEASURED species (status 'ok' in the segment table). Species with no measured
+leg are named in the caption and never drawn. No TIFFs, no data/, no network.
 Units: metres, seconds, m/s, radians. No drag, level landing.
 """
 
@@ -16,14 +16,18 @@ FLIGHT_FRAMES = 48     # frames from takeoff to the last landing
 HOLD_FRAMES = 12       # still frames at the end
 FRAME_MS = 40          # GIF frame time, ms
 TRAIL = 12             # frames over which the bright part of the trail fades
+# In-flight name tag offsets (points), cycled in order of decreasing range so that two
+# near-identical paths get tags on different sides, all clear of the trail behind the dot.
+TAG_OFFSETS = ((26, 12), (22, -22), (-6, -26))
+LABEL_BOX = dict(facecolor="white", edgecolor="none", pad=1.5)   # keeps leader lines from striking through text
 INK = "#222222"
 MUTED = "#555555"
 GROUND = "#8a8a8a"
 
 
-def caption(c):
-    """Caption used on both figures. c is the ASSUMPTION."""
-    return f"c = {c:.2f} (ASSUMPTION); {experiments.NOT_MEASURED_NOTE}"
+def caption(c, table=None):
+    """Caption used on both figures. c is the ASSUMPTION; the counts come from the segment table."""
+    return f"c = {c:.2f} (ASSUMPTION); {experiments.not_measured_note(table)}"
 
 
 def trajectories(model="B", c=takeoff.C_CROUCH, table=None):
@@ -76,11 +80,24 @@ def _axes(fig_w, x_max, y_max, title, cap, y_min=-0.55, extra_top=0.0):
     ax.set_axisbelow(True)
     for side in ("top", "right", "bottom"):
         ax.spines[side].set_visible(False)
+    ax.spines["left"].set_bounds(0, y_max)   # the height axis starts at the ground
     ax.set_yticks([y for y in (0, 0.5, 1, 1.5, 2, 2.5, 3) if y <= y_max])
     ax.tick_params(colors=MUTED, labelsize=9)
     ax.set_xlabel("Horizontal distance (m)", fontsize=10, color=INK)
     ax.set_ylabel("Height (m)", fontsize=10, color=INK)
     return fig, ax
+
+
+def _label_levels(xs, gap):
+    """Row (0 = top) for each landing label so labels closer than gap metres do not overlap."""
+    last, levels = {}, [0] * len(xs)
+    for i in sorted(range(len(xs)), key=lambda j: xs[j]):
+        level = 0
+        while level in last and xs[i] - last[level] < gap:
+            level += 1
+        last[level] = xs[i]
+        levels[i] = level
+    return levels
 
 
 def _legend_label(taxon, t):
@@ -90,7 +107,7 @@ def _legend_label(taxon, t):
 def make_animation(out_path=None, model="B", c=takeoff.C_CROUCH, table=None):
     """Write the leap animation as a GIF (PillowWriter, no ffmpeg); return its path.
 
-    out_path=None writes results/leaps.gif. Both animals share the axes (metres) and the
+    out_path=None writes results/leaps.gif. All animals share the axes (metres) and the
     clock, and take off from the same point at t = 0. Playback is at half speed.
     """
     import numpy as np
@@ -108,10 +125,13 @@ def make_animation(out_path=None, model="B", c=takeoff.C_CROUCH, table=None):
     y_max = max(t["apex_m"] for t in tr.values()) + 0.75
     times = np.linspace(0.0, t_max, FLIGHT_FRAMES)
     dt = times[1] - times[0]
-    fig, ax = _axes(7.2, x_max, y_max, f"Predicted maximum leap, {MODEL_TITLES[model]}", caption(c))
+    levels = dict(zip(tr, _label_levels([t["range_m"] for t in tr.values()], 0.22 * x_max)))
+    fig, ax = _axes(7.2, x_max, y_max, f"Predicted maximum leap, {MODEL_TITLES[model]}", caption(c, table),
+                    y_min=-0.55 - 0.42 * max(levels.values()))
     clock = ax.text(0.012, 0.03, "", transform=ax.transAxes, ha="left", va="bottom", fontsize=9, color=MUTED)
     speed_note = f"playback at {dt * 1000 / FRAME_MS:.2f}x real speed"
 
+    rank = {x: i for i, x in enumerate(sorted(tr, key=lambda x: -tr[x]["range_m"]))}
     actors = {}
     for taxon, t in tr.items():
         colour = experiments.COLOURS[taxon]
@@ -120,11 +140,19 @@ def make_animation(out_path=None, model="B", c=takeoff.C_CROUCH, table=None):
         ax.add_collection(trail)
         (dot,) = ax.plot([], [], "o", color=colour, markersize=10, markeredgecolor="white", markeredgewidth=1.5,
                          zorder=5, label=_legend_label(taxon, t))
-        tag = ax.text(0, 0, taxon, fontsize=9, color=INK, ha="center", va="bottom", zorder=6)
+        dx, dy = TAG_OFFSETS[rank[taxon] % len(TAG_OFFSETS)]
+        tag = ax.annotate(taxon, xy=(0, 0), xytext=(dx, dy), textcoords="offset points", fontsize=9,
+                          fontweight="bold", color=colour, ha="left" if dx > 0 else "center", va="center",
+                          zorder=6, arrowprops=dict(arrowstyle="-", color=colour, linewidth=0.9, shrinkA=1,
+                                                    shrinkB=6))
         (cross,) = ax.plot([], [], "|", color=colour, markersize=14, markeredgewidth=2.2, zorder=4)
-        landed = ax.text(t["range_m"], -0.1, "", fontsize=9, color=INK, ha="center", va="top", zorder=6)
+        y_text = -0.1 - 0.42 * levels[taxon]
+        landed = ax.text(t["range_m"], y_text, "", fontsize=9, color=colour, fontweight="bold", ha="center",
+                         va="top", zorder=6, bbox=LABEL_BOX)
+        (leader,) = ax.plot([], [], color=colour, linewidth=0.9, zorder=2)
         actors[taxon] = dict(taxon=taxon, t=t, pts=pts, trail=trail, dot=dot, tag=tag, cross=cross, landed=landed,
-                             rgb=to_rgb(colour))
+                             rgb=to_rgb(colour), leader=leader,
+                             leader_y=(-0.07, y_text) if levels[taxon] else None)
     ax.legend(loc="upper right", fontsize=8.5, frameon=False, labelcolor=INK, borderaxespad=0.2, handletextpad=0.3)
 
     def draw(frame):
@@ -135,7 +163,7 @@ def make_animation(out_path=None, model="B", c=takeoff.C_CROUCH, table=None):
             t = a["t"]
             x, y = t["xy"](now)
             a["dot"].set_data([x], [y])
-            a["tag"].set_position((x, y + 0.13))
+            a["tag"].xy = (x, y)
             n = min(i, int(math.ceil(t["flight_time_s"] / dt)))
             pts = np.vstack([a["pts"][:n + 1], [[x, y]]]) if n < i else a["pts"][:i + 1]
             segs = np.stack([pts[:-1], pts[1:]], axis=1) if len(pts) > 1 else np.empty((0, 2, 2))
@@ -145,7 +173,9 @@ def make_animation(out_path=None, model="B", c=takeoff.C_CROUCH, table=None):
             a["trail"].set_color([(*a["rgb"], al) for al in alpha])
             if now >= t["flight_time_s"] - 1e-12:
                 a["cross"].set_data([t["range_m"]], [0.0])
-                a["tag"].set_text("")
+                a["tag"].set_visible(False)
+                if a["leader_y"]:
+                    a["leader"].set_data([t["range_m"]] * 2, a["leader_y"])
                 a["landed"].set_text(f"{a['taxon']} lands\n{t['range_m']:.2f} m")
         return []
 
@@ -167,11 +197,17 @@ def make_static(out_path=None, c=takeoff.C_CROUCH, table=None):
     out_path.parent.mkdir(parents=True, exist_ok=True)
     x_max = max(t["range_m"] for tr in both.values() for t in tr.values())
     y_max = max(t["apex_m"] for tr in both.values() for t in tr.values()) + 0.5
-    fig, ax = _axes(9.0, x_max, y_max, "Predicted maximum leap, Model A (dashed) and Model B (solid)",
-                    caption(c) + "\nNo drag, level landing, best angle. GMOH is the calibration animal: "
-                    "its Model A and Model B paths are the same.", y_min=-0.95, extra_top=0.18)
-    styles = {"A": dict(linestyle=(0, (5, 3)), linewidth=2.0), "B": dict(linestyle="-", linewidth=2.0)}
     landings = {}
+    for model, tr in both.items():
+        for taxon, t in tr.items():
+            landings.setdefault((taxon, round(t["range_m"], 6)), []).append(model)
+    marks = sorted(landings.items(), key=lambda kv: kv[0][1])
+    levels = _label_levels([rng for (_, rng), _ in marks], 0.17 * x_max)
+    fig, ax = _axes(9.0, x_max, y_max, "Predicted maximum leap, Model A (dashed) and Model B (solid)",
+                    caption(c, table) + "\nNo drag, level landing, best angle. GMOH is the calibration animal: "
+                    "its Model A and Model B paths are the same.", y_min=-0.95 - 0.5 * max(levels),
+                    extra_top=0.18)
+    styles = {"A": dict(linestyle=(0, (5, 3)), linewidth=2.0), "B": dict(linestyle="-", linewidth=2.0)}
     for model, tr in both.items():
         for taxon, t in tr.items():
             s = np.linspace(0.0, t["flight_time_s"], 120)
@@ -182,15 +218,15 @@ def make_static(out_path=None, c=takeoff.C_CROUCH, table=None):
                         solid_capstyle="round", **styles[model])
             if same and model == "A":   # identical path: overlay dashes in white on the solid line
                 ax.plot(pts[:, 0], pts[:, 1], color="white", zorder=4, linestyle=(0, (5, 9)), linewidth=0.9)
-            landings.setdefault((taxon, round(t["range_m"], 6)), []).append(model)
-    marks = sorted(landings.items(), key=lambda kv: kv[0][1])
-    xs = [rng for (_, rng), _ in marks]
-    for i, ((taxon, rng), models) in enumerate(marks):
-        # labels of close landings are pushed apart; the last one is kept inside the axes
-        ha = "right" if (i + 1 == len(xs) or xs[i + 1] - rng < 1.8) else ("left" if i and rng - xs[i - 1] < 1.8 else "center")
-        ax.plot([rng], [0], "|", color=experiments.COLOURS[taxon], markersize=14, markeredgewidth=2.2, zorder=5)
+    for ((taxon, rng), models), level in zip(marks, levels):
+        colour = experiments.COLOURS[taxon]
+        y_text = -0.14 - 0.5 * level
+        ax.plot([rng], [0], "|", color=colour, markersize=14, markeredgewidth=2.2, zorder=5)
+        if level:
+            ax.plot([rng, rng], [-0.1, y_text + 0.03], color=colour, linewidth=0.8, zorder=2)
         who = "Models A and B" if len(models) == 2 else f"Model {models[0]}"
-        ax.text(rng, -0.12, f"{taxon}, {who}\n{rng:.2f} m", ha=ha, va="top", fontsize=9, color=INK)
+        ax.text(rng, y_text, f"{taxon}, {who}\n{rng:.2f} m", ha="right" if rng > 0.9 * x_max else "center",
+                va="top", fontsize=9, color=INK, bbox=LABEL_BOX)
     handles = [Line2D([], [], color=experiments.COLOURS[x], linewidth=2.4, label=_legend_label(x, both["B"][x]))
                for x in both["B"]]
     handles += [Line2D([], [], color=MUTED, label=f"Model {m}: " + MODEL_TITLES[m].split("(")[1].rstrip(")"),

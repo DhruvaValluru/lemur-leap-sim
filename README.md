@@ -4,17 +4,19 @@ A small physics model that asks how far a primate could leap if only its leg len
 body mass mattered. Leg lengths come from CT scans. Body masses come from Duke Lemur
 Center weight records.
 
-![Animation of the predicted maximum leap for the two measured species](results/leaps.gif)
+![Animation of the predicted maximum leap for the three measured species](results/leaps.gif)
 
 ## Question
 
 How much of the difference in leaping ability between primate species is explained by leg
 length and body mass alone?
 
-**Short answer.** This build cannot answer the question for the five planned species. It
-measured two of them (the bushbaby *Galago moholi* and the ring-tailed lemur *Lemur catta*).
-For those two, leg length and mass alone give the wrong order unless the pushoff force is
-also scaled down with body size, and even then the forces the model needs are far above
+**Short answer.** Not much, on this evidence. The build measured three of the five planned
+species: the bushbaby *Galago moholi*, the ring-tailed lemur *Lemur catta* and the slender
+loris *Loris tardigradus*. From leg length and mass alone the model predicts that the loris
+leaps about 4.7 m, slightly farther than the bushbaby (4.55 m), although published work
+says lorises are never seen to leap. Each of the two force rules gets one of the three
+species pairs in the published order, and the forces the model needs are far above
 published values.
 
 ## Data
@@ -35,17 +37,23 @@ one animal per species.
 | HGG | *Hapalemur griseus* | clinger and leaper | 1353 | 0.970 | 0.09982 | https://doi.org/10.17602/M2/M35407 | no |
 | LCAT | *Lemur catta* | generalist | 6848 | 2.760 | 0.11020 | https://doi.org/10.17602/M2/M20293 | yes |
 | MMUR | *Microcebus murinus* | small leaper | 7019 | 0.065 | 0.03530 | https://doi.org/10.17602/M2/M20937 | no |
-| LTAR | *Loris tardigradus* | slow climber | 1902 | 0.172 | 0.06909 | https://doi.org/10.17602/M2/M39783 | no |
+| LTAR | *Loris tardigradus* | slow climber | 1902 | 0.172 | 0.06909 | https://doi.org/10.17602/M2/M39783 | yes |
 
-Three scans could not be used:
+Three scans were usable and two were not. A file inventory (`results/landmark_checks.md`)
+found every download complete, with one image series per animal and nothing unextracted:
 
-- HGG: only an upper-body stack is on disk. The tibiae are cut off at the last slice, so
-  there is no ankle or foot.
-- MMUR: the stack on disk is a 22 mm partial slab with no hind limb.
-- LTAR: a contrast-stained soft-tissue scan. Bone could not be separated from soft tissue.
+- GMOH: complete as far as can be told (4967 slices with no gaps, 281 mm).
+- LCAT: complete download. The file name says "upper", but an image check found the whole
+  animal in the volume, folded.
+- LTAR: complete download of an iodine-stained scan. Bone does not stand out by brightness,
+  so it needed a different way of viewing (see Method).
+- HGG: complete download of a partial scan. Every slice of the published file is named
+  "upper" and the tibiae are cut off at the last slice, so there is no ankle or foot.
+- MMUR: complete download of a partial scan. The published file has 633 slices, which is
+  22 mm of the animal, with no hind limb.
 
-No leg length was borrowed, scaled or estimated for these three. They have empty rows in
-every table and no model result.
+No leg length was borrowed, scaled or estimated for HGG or MMUR. They have empty rows in
+every table and no model result. They need different scans.
 
 ## Method
 
@@ -57,8 +65,13 @@ L2 = knee to ankle, L3 = ankle to mt4. Leg length is L = L1 + L2 + L3.
 
 Landmarks were placed by an AI model from CT projections and re-examined by a separate AI check on thin-slab images. No human has checked them, and they were not placed by hand in 3D Slicer.
 
-- The CT stacks were loaded downsampled, thresholded to bone, and viewed as projections
-  with mm tick marks.
+For LTAR the placement used slices of a stained scan, not projections.
+
+- For GMOH and LCAT the CT stacks were loaded downsampled, thresholded to bone, and viewed
+  as projections with mm tick marks.
+- The LTAR scan is iodine-stained, so a bone threshold shows nothing. Its points were
+  placed on single slices and thin-slab averages through each joint, with the grey window
+  set by hand. Both rounds counted five metatarsals and numbered the fourth from the hallux.
 - Two independent rounds were done for each animal. Round 1 used views along the scan
   axes. Round 2 used views rotated about 30 degrees and was not shown round 1's points.
 - The reported length is the mean of the two rounds.
@@ -69,6 +82,7 @@ Landmarks were placed by an AI model from CT projections and re-examined by a se
   7.39%). Retry 2 re-placed mt4 and replaced the round 2 mt4 (L3 difference 3.62%, pass).
   Each retry was done blind to the old coordinates.
 - LCAT passed with no retries (largest difference 4.25%).
+- LTAR passed with no retries (largest difference 4.65%, on L3).
 
 The overlay images used for the review are produced locally in `results/landmark_review/`
 and are not in the repository.
@@ -111,9 +125,29 @@ Every number below comes from the CSV files in `results/`.
 |------|---------|---------|---------|-------|--------------------------|---------|--------------------------|
 | GMOH | 58.09 | 54.65 | 31.28 | 0.1440 | 0.2600 | 1.063 | 3.62% |
 | LCAT | 124.86 | 125.54 | 46.56 | 0.2970 | 0.2117 | 0.995 | 4.25% |
+| LTAR | 65.08 | 64.64 | 18.48 | 0.1482 | 0.2665 | 1.007 | 4.65% |
 | HGG | not measured | | | | | | |
 | MMUR | not measured | | | | | | |
-| LTAR | not measured | | | | | | |
+
+L1 and L2 are joint-centre distances (hip centre to knee, knee to ankle), not whole-bone
+lengths, so they come out a little shorter than a femur or tibia measured end to end.
+
+Against published whole-bone lengths (`results/landmark_checks.md`):
+
+| Code | L1 / published femur | L2 / published tibia | Published sample |
+|------|----------------------|----------------------|------------------|
+| GMOH | 0.925 | 0.950 | species means, n not given (Dagosto et al. 1999) |
+| LCAT | 0.863 | 0.914 | means of 10 and 11 animals, radiographs (Makungu et al. 2014) |
+| LTAR | 1.005 | 1.026 | one specimen measured in 1867 (Mivart 1867, read in the Paleobiology Database) |
+
+- GMOH is a little below the published means, as expected for joint-centre distances.
+- LCAT is below the published minimum for both bones (L1 is 0.891 of the minimum femur,
+  L2 is 0.947 of the minimum tibia). A separate image-based estimate put the whole LCAT
+  femur at about 133 mm and tibia at about 131 mm, so roughly 8 mm of the 20 mm femur gap
+  is the joint-centre definition. The rest means a smaller animal or a slightly low voxel
+  scale. This is not resolved.
+- LTAR is slightly above the one published specimen. With a single specimen of unknown sex
+  and mass this says only that the lengths are of the right size.
 
 ### Model predictions (`results/species_comparison.csv`), c = 0.40 (ASSUMPTION)
 
@@ -123,7 +157,9 @@ Every number below comes from the CSV files in `results/`.
 | GMOH | B | 0.0864 | 27.04 | 44.61 | 6.68 | 4.55 | 2.25 |
 | LCAT | A | 0.1782 | 27.04 | 44.61 | 9.59 | 9.38 | 4.64 |
 | LCAT | B | 0.1782 | 10.68 | 43.97 | 5.91 | 3.56 | 1.72 |
-| HGG, MMUR, LTAR | A, B | not measured | | | | | |
+| LTAR | A | 0.0889 | 27.04 | 44.61 | 6.78 | 4.68 | 2.32 |
+| LTAR | B | 0.0889 | 26.93 | 44.61 | 6.76 | 4.66 | 2.31 |
+| HGG, MMUR | A, B | not measured | | | | | |
 
 Takeoff speed is at the best angle for a level landing. Vertical rise is for a straight-up
 jump.
@@ -142,16 +178,28 @@ jump.
 
 Caveats: none of these is a measured maximum for the scanned species. They are different
 kinds of number, so they are not directly comparable with each other. The model is a
-standing leap and the LCAT figure is for running jumps.
+standing leap and the LCAT figure is for running jumps. The LTAR entry is a statement that
+the animal does not leap, not a distance.
 
 ### Ranking
 
-With two modelled species there is exactly one pairwise comparison. The published figures
-put the bushbaby at or above the ring-tailed lemur. Model B agrees (GMOH 4.55 m, LCAT
-3.56 m). Model A reverses it (LCAT 9.38 m, GMOH 4.55 m). One comparison is weak evidence.
+Rank order by predicted maximum range:
+
+- Model A: LCAT 9.38 m > LTAR 4.68 m > GMOH 4.55 m.
+- Model B: LTAR 4.66 m > GMOH 4.55 m > LCAT 3.56 m.
+- Published picture: GMOH (2.5 m, genus-level) at or above LCAT (0.5-2 m lab running
+  jumps), and both above LTAR (never seen to leap).
+
+With three modelled species there are three pairwise comparisons. Model A gets one right
+(LCAT above LTAR). Model B gets one right (GMOH above LCAT). Both put the loris ahead of
+the bushbaby. So neither model is closer to the published picture. The published side is
+weak: one figure is for a genus, one is a task range pooled over two species, and one is
+not a number.
 
 ### Where each model is clearly wrong
 
+- Both models (LTAR): a predicted leap of 4.68 m (A) or 4.66 m (B) for an animal that
+  published work says does not leap. See "The loris" below.
 - Both models: `k_anchor` is about 27 body weights as a mean force over the pushoff.
   Published peak takeoff forces are 6 to 12 body weights (Demes et al. 1999). A mean
   cannot be above the peak, so a constant force over a 0.086 m pushoff is not how a
@@ -165,64 +213,109 @@ put the bushbaby at or above the ring-tailed lemur. Model B agrees (GMOH 4.55 m,
   physically believable.
 - Model B (LCAT): 3.56 m and 1.72 m are plausible in size but cannot be checked, because
   the only published figure found is not a maximum.
+- Model B (LTAR): size scaling does not help, because the loris weighs almost the same as
+  the bushbaby (0.172 against 0.170 kg) and so gets almost the same force (k 26.93).
 
 ### Experiments (`results/experiments.md`)
 
-**1. Swap.** A hypothetical animal with the loris's body mass (0.172 kg) and the bushbaby's
-leg proportions gets a 0.1446 m leg and a predicted maximum range of 4.57 m (Model A) or
-4.55 m (Model B), practically the same as the bushbaby's 4.55 m because the two animals
-weigh almost the same, and this cannot be compared with the real loris, whose leg was not
-measured.
+**1. Swap.** Giving the loris the bushbaby's leg proportions makes almost no difference:
+the real loris is predicted to leap 4.68 m (Model A) or 4.66 m (Model B), and the
+hypothetical animal with the loris's mass (0.172 kg) and the bushbaby's proportions 4.57 m
+(A) or 4.55 m (B), so in this model the loris already has a bushbaby-like leg and
+proportions are not what keeps it from leaping.
 
 ![Experiment 1: swap](results/exp1_swap.png)
 
-**2. Sensitivity to c.** Changing c from 0.30 to 0.50 never changes the order of the two
-measured species under either model (Model A always puts LCAT first, Model B always puts
-GMOH first), and each predicted range moves by about 1% at most, because the force is
-re-fitted to the same 2.25 m jump at every c. Model B's k for LCAT is 9.21, 9.89, 10.68,
-11.61 and 12.73 body weights across the sweep, so it goes above 12 at c = 0.50.
+**2. Sensitivity to c.** Changing c from 0.30 to 0.50 never changes the rank order of the
+three measured species under either model (Model A always gives LCAT > LTAR > GMOH, Model B
+always gives LTAR > GMOH > LCAT), and each predicted range moves by about 1% at most,
+because the force is re-fitted to the same 2.25 m jump at every c. Model B's k for LCAT is
+9.21, 9.89, 10.68, 11.61 and 12.73 body weights across the sweep, so it goes above 12 at
+c = 0.50.
 
 ![Experiment 2: sensitivity to c](results/exp2_sensitivity.png)
 
-**3. Relative leg length against range.** LCAT has the shorter relative leg length (0.212
-against 0.260 m/kg^(1/3) for GMOH) and is predicted to leap farther than GMOH under Model A
-(9.38 m against 4.55 m) but less far under Model B (3.56 m against 4.55 m), so the picture
-depends on the force rule, and two points cannot show how much of leaping ability leg
-length explains.
+**3. Relative leg length against range.** The two small animals have nearly the same
+relative leg length (GMOH 0.260, LTAR 0.266 m/kg^(1/3)) and nearly the same predicted
+range, while LCAT, with the shortest relative leg (0.212), is predicted to leap farthest
+under Model A (9.38 m) and least far under Model B (3.56 m), so the picture depends on the
+force rule. Three points cannot show a trend, and none is drawn.
 
 ![Experiment 3: relative leg length against predicted range](results/exp3_scatter.png)
 
 ### Animation
 
 `results/leaps.gif` (top of this page) shows one predicted maximum leap for each measured
-species under Model B, on shared axes and a shared clock, at about half speed. HGG, MMUR
-and LTAR were not measured and are not drawn.
+species (GMOH, LCAT, LTAR) under Model B, on shared axes and a shared clock, at about half
+speed. HGG and MMUR were not measured and are not drawn. The static figure
+`results/leaps.png` shows both models.
 
 ### The loris
 
-*Loris tardigradus* was not modelled. Its scan could not be landmarked, so it has no leg
-length and no predicted leap. The expected talking point, that the model lets a loris leap
-although the animal does not, is therefore **not demonstrated** here.
+*Loris tardigradus* was measured and modelled, so the expected talking point is
+**demonstrated**: the model lets the loris leap although the animal does not.
 
-What can be said without a number: a bones-only model of this kind gives any animal with
-legs a positive pushoff distance and a positive range. It knows nothing about how much
-muscle the hind limb carries, about elastic energy stored in tendons, about the joint
-postures the animal can use, or about behaviour. So it would miss the reason a loris does
-not leap.
+| | Model A | Model B | Published |
+|---|---------|---------|-----------|
+| LTAR predicted max range | 4.68 m | 4.66 m | "members of the subfamily Lorisinae are never seen to leap" (Sellers 1996) |
+| LTAR predicted max vertical rise | 2.32 m | 2.31 m | same |
+
+Both predictions are slightly above the bushbaby's (4.55 m range, 2.25 m rise). The loris
+leg is a little longer than the bushbaby's (148.2 against 144.0 mm) at almost the same
+mass (0.172 against 0.170 kg), and those two numbers are all the model sees.
+
+A bones-only model misses the reason a loris does not leap because it knows nothing about:
+
+- how much muscle the hind limb carries, or its fibre type;
+- elastic energy stored in tendons;
+- the joint postures the animal can use;
+- grasping feet and climbing behaviour.
 
 ## Limits
 
 - One animal per species.
-- Only two of the five species were measured.
+- Only three of the five species were measured. HGG and MMUR need different scans.
 - Scans are cadavers. Bones only, no muscle data.
 - c = 0.40 is assumed, and k rests on one record from a related species.
 - No drag, no branch movement, no arm swing or tail.
 - Landmarks were placed by an AI model from CT projections and re-examined by a separate AI check on thin-slab images. No human has checked them, and they were not placed by hand in 3D Slicer.
+  For LTAR the placement used slices of a stained scan, not projections.
   The user was given the overlay image paths at a review stop but did not review them.
 - The two landmark rounds are both AI placements. Their agreement measures repeatability,
   not accuracy.
-- The LCAT leg bones look short for a 2.76 kg adult. This is the checker's impression from
-  memory, not a comparison against a reference, and it is unresolved.
+- L1 and L2 are joint-centre distances, not whole-bone lengths.
+- The LCAT leg measures short against published bone lengths: L1 is 0.863 of the published
+  mean femur and L2 is 0.914 of the mean tibia, both below the published minimum. About
+  8 mm of the 20 mm femur gap is the joint-centre definition (image-based estimate); the
+  rest means a smaller animal or a slightly low voxel scale, and is not resolved.
+- LTAR: the ankle and mt4 are the least certain points (the builders rated them medium or
+  lower confidence on the stained scan), and the two rounds differ by 4.65% on L3, close to
+  the 5% limit.
+- Hind-limb identity: a separate AI image check confirmed that the GMOH and LCAT landmarks
+  are on hind limbs (pelvis, patella, fibula and calcaneus seen).
+- LTAR independent check (a separate AI check on images of the stained scan, 2026-12-13;
+  details in `results/landmark_checks.md`, Part E): pass with caveats, so LTAR counts as
+  measured. The check traced the limb as one connected chain: a spherical femoral head in a
+  deep socket at the tail end of the trunk, a single-bone thigh, a shank with one dominant
+  bone and a much thinner second bone, then a heel, tarsus and five rays with a divergent
+  hallux. It is a hind limb, separate from the forelimb. Both rounds put the hip at the
+  centre of the femoral head (within 0.3 mm), the knee on the band between the femoral
+  condyle and the tibial plateau (about 0.5 mm uncertainty) and the ankle on the distal face
+  of the tibia (about 0.5 mm uncertainty); the second joint line that round 2 saw lies
+  between tarsal bones, and neither round used it. Both rounds put mt4 on the fourth ray
+  counted from the hallux. Round 1 is near the centre of the metatarsal head and round 2 is
+  about 0.9 mm proximal, at the head/neck; that is the whole of the L3 difference. A wrong
+  ray would change L3 by 0.3 mm or less, and the total mt4 uncertainty is at most about
+  1.6 mm, roughly 1% of leg length. Between rounds the points moved 0.15 mm (hip), 0.44 mm
+  (knee), 0.55 mm (ankle) and 0.88 mm (mt4).
+  Caveats: the L3 agreement has a thin margin (4.65% against the 5% limit); no patella or
+  fibular head was positively identified and the acetabular bone is not crisp; the scan
+  manifest says "reverse chirality", so "left" in the scan may be the animal's right, which
+  does not affect lengths; and the joint-centre L1 and L2 imply whole bones roughly 3 to 5%
+  longer than the single 1867 museum specimen, which is unexplained (individual size, voxel
+  scale, or that specimen's species identity).
+  The check suggested optionally re-placing round 2's mt4 to widen the margin. This was NOT
+  done: moving a point to improve agreement after seeing both rounds would be tuning.
 - The published leap values are not species-specific maxima.
 - The c sweep is flat by construction, because the force is re-calibrated at each c. With
   the force frozen at its c = 0.40 value, ranges would scale with 1 - c and the ranking
@@ -241,6 +334,13 @@ not leap.
 - Aerts P. 1998. Phil Trans R Soc B 353:1607-1620.
 - Hall-Craggs 1965, as cited in Aerts 1998 (the original was not opened).
 - Demes B, Fleagle JG, Jungers WL. 1999. J Hum Evol 37:279-292.
+- Published bone lengths (rows, quotes and URLs in `results/landmark_checks.md`):
+  - Dagosto M, Gebo DL, Beard KC. 1999. Ann Carnegie Mus 68(3):175-211 (*Galago moholi*).
+  - Makungu M et al. 2014. Anat Histol Embryol 43(3):190-202. doi:10.1111/ahe.12061
+    (*Lemur catta*).
+  - Mivart St G. 1867. On the appendicular skeleton of primates. Phil Trans R Soc Lond
+    157:299-429, as entered in the Paleobiology Database (the paper itself was not opened).
+    https://paleobiodb.org/data1.2/specs/measurements.txt?base_name=Loris%20tardigradus
 - Published leap values (full rows and quotes in `results/published_leaps.csv`):
   - Gron KJ. 2008. Primate Factsheet: Lesser bushbaby (*Galago*). Primate Info Net,
     Wisconsin National Primate Research Center.

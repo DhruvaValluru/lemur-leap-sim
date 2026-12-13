@@ -16,7 +16,8 @@ import pytest
 from leapsim import experiments, flight, takeoff
 
 TAXA = {"GMOH", "HGG", "LCAT", "MMUR", "LTAR"}
-BLOCKED = {"HGG", "MMUR", "LTAR"}
+BLOCKED = {"HGG", "MMUR"}
+MEASURED = TAXA - BLOCKED
 
 
 @pytest.fixture(scope="module")
@@ -47,7 +48,7 @@ def test_csv_has_ten_rows(tmp_path):
 
 def test_blocked_rows_are_empty(comp):
     blocked = comp[comp.taxon.isin(BLOCKED)]
-    assert len(blocked) == 6
+    assert len(blocked) == 4
     assert (blocked.status == "blocked").all()
     assert blocked[experiments.MODEL_COLUMNS].isna().all().all()
     assert blocked.L_m.isna().all()
@@ -137,7 +138,38 @@ def test_swap_leg_length(swap, seg):
         assert h.L_m == pytest.approx(rel * 0.172 ** (1 / 3), rel=1e-9)
         assert h.mass_kg == pytest.approx(0.172)
         assert h.d_m == pytest.approx(h.L_m * (1 - takeoff.C_CROUCH), rel=1e-12)
-    assert len(swap) == 4 and set(swap.model) == {"A", "B"}
+    assert len(swap) == 6 and set(swap.model) == {"A", "B"}
+    assert list(dict.fromkeys(swap.taxon)) == ["GMOH", "LTAR", experiments.HYPOTHETICAL]
+
+
+def test_swap_real_ltar_beside_hypothetical(swap, seg, comp):
+    """The real loris rows use its measured leg; the swap rows are labelled hypothetical and distinct."""
+    real = swap[swap.taxon == "LTAR"]
+    hyp = swap[swap.taxon.str.contains("hypothetical")]
+    assert len(real) == 2 and len(hyp) == 2
+    assert (hyp.taxon == experiments.HYPOTHETICAL).all() and "hypothetical" in experiments.HYPOTHETICAL
+    assert not real.taxon.str.contains("hypothetical").any()
+    assert real.L_m.to_numpy() == pytest.approx(seg.loc["LTAR", "L_m"], rel=1e-12)
+    assert real.rel_leg_length.to_numpy() == pytest.approx(seg.loc["LTAR", "rel_leg_length"], rel=1e-9)
+    assert (real.L_m.to_numpy() != hyp.L_m.to_numpy()).all()
+    for model in "AB":
+        r = real[real.model == model].iloc[0]
+        c = _row(comp, "LTAR", model)
+        assert r.max_range_m == pytest.approx(c.max_range_m, rel=1e-9)
+        assert r.max_vertical_rise_m == pytest.approx(c.max_vertical_rise_m, rel=1e-9)
+    for r in swap.itertuples():
+        assert r.rel_leg_length == pytest.approx(r.L_m / r.mass_kg ** (1 / 3), rel=1e-9)
+
+
+def test_not_measured_note_counts_from_table(seg):
+    table = seg.reset_index()
+    n_ok = int((table.status == "ok").sum())
+    note = experiments.not_measured_note()
+    assert n_ok == 3 and note.startswith(f"n = {n_ok} measured species")
+    assert "HGG" in note and "MMUR" in note and "LTAR" not in note
+    fewer = table.copy()
+    fewer.loc[fewer.taxon == "LTAR", "status"] = "blocked"
+    assert experiments.not_measured_note(fewer) == "n = 2 measured species; HGG, MMUR, LTAR not measured"
 
 
 def test_swap_model_a_rise_follows_d_ratio(swap):
@@ -154,10 +186,10 @@ def test_swap_model_b_k_scaled(swap, seg):
 
 
 def test_sensitivity_shape(sens):
-    assert len(sens) == 20
+    assert len(sens) == 30
     assert sorted(set(sens.c.round(2))) == list(CS)
-    assert set(sens.taxon) == {"GMOH", "LCAT"} and set(sens.model) == {"A", "B"}
-    assert (sens.groupby(["c", "model"]).taxon.nunique() == 2).all()
+    assert set(sens.taxon) == MEASURED and set(sens.model) == {"A", "B"}
+    assert (sens.groupby(["c", "model"]).taxon.nunique() == 3).all()
     assert sens.order_differs_from_c040.dtype == bool
     assert not sens[sens.c.round(2) == 0.40].order_differs_from_c040.any()
 
@@ -182,14 +214,14 @@ def test_sensitivity_lcat_model_b_k(sens):
 def test_sensitivity_rank_matches_ranges(sens):
     for (_, _), grp in sens.groupby(["c", "model"]):
         best = grp.sort_values("max_range_m", ascending=False)
-        assert list(best["rank"]) == [1, 2]
+        assert list(best["rank"]) == [1, 2, 3]
         assert grp.order.iloc[0] == " > ".join(best.taxon)
 
 
 def test_scatter_rows(swap):
     sc = experiments.run_scatter()
     measured = sc[sc.kind == "measured"]
-    assert set(measured.taxon) == {"GMOH", "LCAT"} and len(measured) == 4
+    assert set(measured.taxon) == MEASURED and len(measured) == 6
     hyp = sc[sc.kind == "hypothetical"]
     assert len(hyp) == 2 and hyp.taxon.str.contains("hypothetical").all()
     for r in sc.itertuples():
@@ -198,7 +230,7 @@ def test_scatter_rows(swap):
         swap[swap.taxon.str.contains("hypothetical")].max_range_m.to_numpy(), rel=1e-12)
 
 
-def test_m6_files_written_and_no_real_ltar(tmp_path):
+def test_m6_files_written_and_blocked_animals_absent(tmp_path):
     experiments.run_swap(out_dir=tmp_path)
     experiments.run_sensitivity(out_dir=tmp_path)
     experiments.run_scatter(out_dir=tmp_path)
@@ -207,6 +239,33 @@ def test_m6_files_written_and_no_real_ltar(tmp_path):
         assert png.stat().st_size > 5000 and png.read_bytes()[:4] == b"\x89PNG"
         df = pd.read_csv(tmp_path / f"{name}.csv")
         assert len(df) > 0
+        # the swap row is labelled hypothetical and is distinct from the real LTAR row
         ltar = df[df.taxon.str.contains("LTAR")]
-        assert ltar.taxon.str.contains("hypothetical").all()
-        assert not df.taxon.isin(["HGG", "MMUR", "LTAR"]).any()
+        assert set(ltar.taxon) <= {"LTAR", experiments.HYPOTHETICAL}
+        if name != "exp2_sensitivity":
+            assert set(ltar.taxon) == {"LTAR", experiments.HYPOTHETICAL}
+            real, hyp = ltar[ltar.taxon == "LTAR"], ltar[ltar.taxon == experiments.HYPOTHETICAL]
+            assert (real.L_m.to_numpy() != hyp.L_m.to_numpy()).all()
+        assert not df.taxon.str.contains("HGG|MMUR").any()
+
+
+LENGTH_COLUMNS = ["L1_m", "L2_m", "L3_m", "L_m", "rel_leg_length", "L1_over_L2", "max_round_diff_pct", "d_m"]
+
+
+def test_no_leg_length_for_blocked_animals_in_any_results_csv():
+    """HGG and MMUR have no landmarks: no leg length (or anything computed from one) in results/*.csv."""
+    seen = 0
+    for path in sorted(experiments.RESULTS_DIR.glob("*.csv")):
+        df = pd.read_csv(path, dtype=str, keep_default_na=False)
+        if "taxon" not in df.columns or path.name == "published_leaps.csv":
+            continue
+        seen += 1
+        rows = df[df.taxon.str.contains("HGG|MMUR")]
+        for col in LENGTH_COLUMNS + experiments.MODEL_COLUMNS:
+            if col in rows.columns:
+                assert (rows[col] == "").all(), (path.name, col)
+        if path.name not in ("segment_lengths.csv", "species_comparison.csv"):
+            assert len(rows) == 0, path.name
+    assert seen >= 5
+    seg_csv = pd.read_csv(experiments.RESULTS_DIR / "segment_lengths.csv", dtype=str, keep_default_na=False)
+    assert set(seg_csv[seg_csv.status == "blocked"].taxon) == BLOCKED

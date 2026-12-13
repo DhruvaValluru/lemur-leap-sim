@@ -2,7 +2,7 @@
 
 import pytest
 
-from leapsim import animate, experiments
+from leapsim import animate, experiments, measure
 
 SIGNATURES = {"main": []}
 
@@ -40,7 +40,8 @@ def test_trajectories_only_for_measured_species_and_match_model():
     """One leap per MEASURED species; landing x equals the model's max range (m)."""
     for model in ("A", "B"):
         tr = animate.trajectories(model=model)
-        assert sorted(tr) == ["GMOH", "LCAT"]
+        assert sorted(tr) == ["GMOH", "LCAT", "LTAR"]
+        assert sorted(tr) == sorted(measure.ok_segment_rows(measure.load_segment_table())["taxon"])
         comp = experiments.run_species_comparison()
         for taxon, t in tr.items():
             row = comp[(comp.taxon == taxon) & (comp.model == model)].iloc[0]
@@ -54,9 +55,12 @@ def test_trajectories_only_for_measured_species_and_match_model():
 def test_caption_names_assumption_and_unmeasured_species():
     cap = animate.caption(0.40)
     assert "c = 0.40 (ASSUMPTION)" in cap
-    assert "n = 2 measured species" in cap
-    for taxon in ("HGG", "MMUR", "LTAR"):
+    table = measure.load_segment_table()
+    n_ok = int((table["status"] == "ok").sum())
+    assert n_ok == 3 and f"n = {n_ok} measured species" in cap
+    for taxon in table[table["status"] != "ok"]["taxon"]:
         assert taxon in cap
+    assert "HGG" in cap and "MMUR" in cap and "LTAR" not in cap
 
 
 def test_bad_model_rejected(tmp_path):

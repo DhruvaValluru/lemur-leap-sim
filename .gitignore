@@ -18,3 +18,6 @@ results/landmark_review/work/
 
 # Fresh-clone test area (M7)
 .freshclone/
+
+# Scan-derived overlay images stay local (CC BY-NC scans; not committed)
+results/landmark_review/*.png

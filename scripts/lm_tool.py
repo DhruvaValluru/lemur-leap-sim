@@ -9,6 +9,7 @@ Each prints the paths it wrote.
 """
 import argparse
 import datetime
+import json
 import sys
 import time
 from pathlib import Path
@@ -49,9 +50,27 @@ def _render(args, kind):
     axis = getattr(args, "axis", None)
     tag = args.tag or kind + (f"_rot{deg:g}{axis}" if deg else "")
     prefix = args.out_dir / f"{args.scan.name}_{tag}"
+    air = args.air
+    if air is None and getattr(args, "center", None) is not None:
+        # a crop may contain no air at all, so take the air threshold from a
+        # coarse read of the whole scan (every 8th slice and pixel)
+        coarse, _, _ = lm.load_downsampled(args.scan, 8 * voxel_size_mm(args.scan))
+        air = lm.air_threshold(coarse)
+        del coarse
     paths = lm.render_mips(vol, eff, origin, prefix, rot_deg=deg, rot_axis=axis,
                            points=_points(args), title=f"{args.scan.name} {kind}",
-                           threshold=args.threshold)
+                           threshold=args.threshold, mode=args.mode, invert=args.invert,
+                           window=args.window, window_pct=args.window_pct, air=air)
+    with open(f"{prefix}_view.json") as f:
+        meta = json.load(f)
+    pct = meta["body_percentiles_raw"]
+    print(f"mode {args.mode}{' inverted' if args.invert else ''}; air threshold "
+          f"{meta['air_threshold']:.0f} raw; intensity inside the body mask (raw grey units): "
+          + (", ".join(f"p{k} {v:.0f}" for k, v in pct.items()) if pct else "empty mask"))
+    print("display window (raw grey units): "
+          + ", ".join(f"{n} {w[0]:.0f} to {w[1]:.0f}" for n, w in meta["window_raw"].items()))
+    if meta["slice_pos_mm"]:
+        print("slice positions (mm): " + ", ".join(f"{n} at {v:.3f}" for n, v in meta["slice_pos_mm"].items()))
     if deg:
         c = lm.volume_center_mm(vol, eff, origin)
         print(f"rotation: {deg:g} deg about {axis} through center "
@@ -98,7 +117,9 @@ def cmd_overlay(args):
         sys.exit(f"no landmark files found: {r1}, {r2}")
     out = args.out_dir / (f"{name}.png" if args.leg_margin is None else f"{name}_leg.png")
     print(lm.render_overlay(args.scan, p1, p2, out, target_voxel_mm=args.voxel,
-                            threshold=args.threshold, leg_margin_mm=args.leg_margin))
+                            threshold=args.threshold, leg_margin_mm=args.leg_margin,
+                            mode=args.mode, window=args.window, invert=args.invert,
+                            joint_box_mm=args.joint_box, joint_voxel_mm=args.joint_voxel))
 
 
 def main(argv=None):
@@ -112,6 +133,23 @@ def main(argv=None):
                        help="target effective voxel in mm")
         p.add_argument("--threshold", type=float, default=None, help="bone threshold override")
         p.add_argument("--tag", default=None, help="output filename tag (default: derived)")
+
+    def modes(p):
+        p.add_argument("--mode", choices=lm.MODES, default="mip",
+                       help="mip: bone threshold + maximum intensity (default); raw-mip: maximum, "
+                            "no threshold; minip: minimum inside the body mask (dark bone in "
+                            "stained scans); mean: average; slice: central slice along each axis. "
+                            "Slab thickness = the crop --size along the viewing axis")
+        p.add_argument("--invert", action="store_true", help="flip the grey scale for display")
+        p.add_argument("--window", type=float, nargs=2, metavar=("LOW", "HIGH"), default=None,
+                       help="display window in RAW grey units (see the printed percentiles)")
+        p.add_argument("--window-pct", action="store_true",
+                       help="read --window LOW HIGH as percentiles (0-100) of the voxels inside "
+                            "the body mask instead of raw units")
+        p.add_argument("--air", type=float, default=None,
+                       help="air/background threshold override for the body mask (raw units; "
+                            "default: Otsu on the whole scan). Lower it when dark marrow that "
+                            "touches the crop edge is being masked out in minip")
 
     def pts(p):
         for l in lm.LABELS:
@@ -129,19 +167,19 @@ def main(argv=None):
                        help="box width in mm: one value or three (x y z)")
 
     p = sub.add_parser("overview", help="axis-aligned MIPs of the whole scan")
-    common(p)
+    common(p); modes(p)
     p.set_defaults(func=lambda a: _render(a, "overview"))
 
     p = sub.add_parser("rotated", help="MIPs of the whole scan rotated --deg about --axis")
-    common(p); rot(p, required=True)
+    common(p); modes(p); rot(p, required=True)
     p.set_defaults(func=lambda a: _render(a, "rotated"))
 
     p = sub.add_parser("crop", help="MIPs of a finer sub-volume around --center")
-    common(p); crop(p, True); rot(p)
+    common(p); modes(p); crop(p, True); rot(p)
     p.set_defaults(func=lambda a: _render(a, "crop"))
 
     p = sub.add_parser("mark", help="re-render any view with candidate points drawn")
-    common(p); crop(p, False); rot(p); pts(p)
+    common(p); modes(p); crop(p, False); rot(p); pts(p)
     p.set_defaults(func=lambda a: _render(a, "mark"))
 
     p = sub.add_parser("tomm", help="rotated-view position (x' y' z') -> fixed-convention mm")
@@ -167,6 +205,15 @@ def main(argv=None):
     p.add_argument("--r2", type=Path, default=None)
     p.add_argument("--leg-margin", type=float, default=None,
                    help="mm; draw only the box around the points plus this margin, to NAME_leg.png")
+    p.add_argument("--mode", choices=lm.MODES, default="mip",
+                   help="mip: bone-threshold skeleton (default); mean or slice for a stained scan")
+    p.add_argument("--window", type=float, nargs=2, metavar=("LOW", "HIGH"), default=None,
+                   help="display window in RAW grey units for every panel (default: automatic)")
+    p.add_argument("--invert", action="store_true", help="flip the grey scale for display")
+    p.add_argument("--joint-box", type=float, default=None,
+                   help="mm; add one row per landmark of single slices through it, cube of this width")
+    p.add_argument("--joint-voxel", type=float, default=None,
+                   help="mm; voxel for the --joint-box slices (default: --voxel)")
     p.set_defaults(func=cmd_overlay)
 
     args = ap.parse_args(argv)

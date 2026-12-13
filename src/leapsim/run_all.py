@@ -111,7 +111,7 @@ def run(out_dir=None, data_dir=None):
     else:
         print(f"Needs local data (not regenerated here): results/{SEGMENT_CSV}; " + OVERLAY_NOTE)
     print("Written by hand, not regenerated: results/species_comparison.md, results/experiments.md, "
-          "results/landmark_review/blocked.md, README.md")
+          "results/landmark_checks.md, results/landmark_review/blocked.md, README.md")
     if out_dir != RESULTS_DIR:
         print(f"Output folder for this run: {out_dir}")
     if missing:

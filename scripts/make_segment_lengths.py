@@ -16,14 +16,13 @@ WEIGHTS = REPO / "data" / "dlc" / "DataRecord_3_DLC_Weight_File_05Feb2019.csv"
 OUT_CSV = REPO / "results" / "segment_lengths.csv"
 REVIEW = REPO / "results" / "landmark_review"
 
-# Why a scan could not be landmarked (reported by both independent rounds).
+# Why a scan could not be landmarked (scan inventory: results/landmark_checks.md).
 BLOCKED_REASONS = {
-    "HGG_1353": "Only an \"upper\" stack is on disk; the tibiae run off the last slice, "
-                "so there is no ankle or foot.",
-    "MMUR_7019": "The stack is a 22 mm partial slab with no hind limb; the two rounds "
-                 "disagree whether it shows pelvis or a skull fragment.",
-    "LTAR_1902": "Contrast-stained soft-tissue scan; bone is not separable, and the ankle "
-                 "and metatarsals are not identifiable.",
+    "HGG_1353": "Complete download of a partial scan. Every slice of the published media file is "
+                "named \"upper\" and the tibiae are cut off at the last slice, so there is no ankle "
+                "or foot. A different scan is needed.",
+    "MMUR_7019": "Complete download of a partial scan. The published media file has 633 slices, "
+                 "which is 22 mm of the animal, with no hind limb in it. A different scan is needed.",
 }
 
 

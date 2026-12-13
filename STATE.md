@@ -3,8 +3,8 @@
 ## Now
 Milestone: done
 Attempt: -
-Last good commit: 3e617e2
-Passed: M0-M7 (M2 and later for 2 of 5 animals)
+Last good commit: 2c8eca7
+Passed: M0-M7 (M2 and later for 3 of 5 animals)
 
 ## Attempts
 (one line per builder run)
@@ -19,6 +19,9 @@ M3 a1: closed-form pushoff/calibrate/scale from committed CSV; 245/245; checker 
 M5 a1: comparison from committed CSV, 5 published entries web-verified; 254/254; checker PASS
 M6 a1: swap (mass-only hypothetical), re-calibrated c sweep, n=2 scatter; 263/263; checker PASS
 M7 a1: FuncAnimation GIF, README, run_all with fresh-clone test; 272/272; checker PASS
+post-M7 audit a1 | wording fix (no human check), scan inventory, published bone lengths -> results/landmark_checks.md | tests 272/272 | DONE; commit 2c8eca7 pushed; LCAT L1/L2 below published range
+post-M7 audit a2 | LTAR integrated (ok, no retry), overlay modes, 3-species rebuild, reports rewritten | tests 288/288, 0 skipped | DONE, uncommitted; awaiting independent check
+Audit 2026-12-13: wording corrected (no human check), scan inventory, hind-limb check, LTAR measured via slice rendering, results rebuilt for 3 species; 288+/288+; two independent checks
 
 ## Lessons
 (max 8, carried into every builder prompt)
@@ -28,8 +31,8 @@ M7 a1: FuncAnimation GIF, README, run_all with fresh-clone test; 272/272; checke
 - Data-dependent tests skip on a fresh clone but must run here; report the skipped count.
 - Only leapsim/landmarking.py reads TIFFs, always downsampled or cropped.
 - Never invent a coordinate; an unclear joint means BLOCKED for that animal.
-- A failed point is redone by a fresh builder blind to old coordinates; resolve overlapping bones with thin slabs.
 - Never invent a measurement or citation: blocked animals get empty rows; a number needs a page you opened.
+- Counts and captions come from the data table, never hard-coded.
 
 ## Blocked
-HGG_1353, MMUR_7019, LTAR_1902: no usable hind leg in the scans on disk; need other scans from the user. M3-M7 proceed with GMOH and LCAT only unless the user says otherwise.
+HGG_1353, MMUR_7019: published media are partial scans; need different scans.
