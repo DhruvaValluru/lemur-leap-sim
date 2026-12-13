@@ -1,7 +1,73 @@
-"""M0 skeleton test for leapsim.run_all: module imports and SPEC section 4 functions exist."""
+"""Tests for leapsim.run_all (SPEC M7). No network; the no-data path uses only committed files."""
+
+import socket
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from leapsim import run_all
 
 SIGNATURES = {"main": []}
+REPO = Path(__file__).resolve().parents[1]
+DATA = REPO / "data"
+HAVE_DATA = run_all.local_data_present(DATA)
 
 
 def test_run_all_imports_and_signatures(check):
     check("run_all", SIGNATURES)
+
+
+@pytest.fixture
+def no_network(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("run_all tried to open a network socket")
+
+    monkeypatch.setattr(socket, "socket", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+
+
+def test_run_without_local_data(tmp_path, capsys, no_network):
+    """Fresh-clone path: a nonexistent data dir, every data-free output written, exit code 0."""
+    out = tmp_path / "results"
+    code = run_all.run(out_dir=out, data_dir=tmp_path / "no_such_data")
+    text = capsys.readouterr().out
+    assert code == 0
+    for name in run_all.REGENERATED:
+        assert (out / name).is_file(), name
+        assert (out / name).stat().st_size > 0, name
+        assert f"wrote {out / name}" in text
+    assert not (out / "segment_lengths.csv").exists()
+    assert "SKIPPED (needs local data): results/segment_lengths.csv is used as committed" in text
+    assert "data/dlc/" in text and "data/landmarks/" in text
+    assert "Regenerated without local data:" in text
+    assert "Needs local data (not regenerated here): results/segment_lengths.csv" in text
+    assert "data/scans/" in text and "CC BY-NC" in text
+
+
+def test_regenerated_csvs_match_committed(tmp_path, capsys):
+    out = tmp_path / "results"
+    assert run_all.run(out_dir=out, data_dir=tmp_path / "no_such_data") == 0
+    for name in run_all.REGENERATED:
+        if name.endswith(".csv"):
+            assert (out / name).read_bytes() == (REPO / "results" / name).read_bytes(), name
+
+
+def test_local_data_present_false_for_missing_or_partial(tmp_path):
+    assert run_all.local_data_present(tmp_path / "nope") is False
+    (tmp_path / "landmarks").mkdir()
+    (tmp_path / "landmarks" / "GMOH_3185_r1.mrk.json").write_text("{}")
+    assert run_all.local_data_present(tmp_path) is False  # no DLC CSVs
+
+
+@pytest.mark.skipif(not HAVE_DATA, reason="needs local data/dlc and data/landmarks")
+def test_rebuild_segment_table_identical_to_committed(tmp_path, capsys, no_network):
+    out = tmp_path / "results"
+    assert run_all.run(out_dir=out, data_dir=DATA) == 0
+    text = capsys.readouterr().out
+    assert "SKIPPED" not in text
+    assert f"wrote {out / 'segment_lengths.csv'}" in text
+    assert (out / "segment_lengths.csv").read_bytes() == (REPO / "results" / "segment_lengths.csv").read_bytes()
+    assert "Needs local data (rebuilt here from data/): results/segment_lengths.csv" in text
+    pd.testing.assert_frame_equal(
+        pd.read_csv(out / "species_comparison.csv"), pd.read_csv(REPO / "results" / "species_comparison.csv"))
