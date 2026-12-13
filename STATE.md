@@ -3,7 +3,7 @@
 ## Now
 Milestone: 7
 Attempt: 1
-Last good commit: fda0745
+Last good commit: bc9d20c
 Passed: M0-M6 (M2 for 2 of 5 animals)
 
 ## Attempts
