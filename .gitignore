@@ -11,3 +11,7 @@ logs/*
 __pycache__/
 *.egg-info/
 .pytest_cache/
+
+# Landmarking working images (final overlays are decided later)
+results/landmark_review/_smoke/
+results/landmark_review/work/

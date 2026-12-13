@@ -1,4 +1,4 @@
-# Lemur Leap Simulator: Build Spec v2
+# Lemur Leap Simulator: Build Spec v3
 
 ## 1. Question
 How much of the difference in leaping ability between primate
@@ -51,17 +51,24 @@ Each contains:
 - A usage agreement PDF.
 License CC BY-NC. Never commit anything under data/.
 Scan ID to database ID: "DLC 3185m" becomes "3185".
-The code never needs to load the TIFF stacks. They are for the
-user's landmarking in 3D Slicer only.
+The landmarking tools load the TIFF stacks DOWNSAMPLED only (every
+Nth slice and every Nth pixel; effective voxel about 0.3 mm for HGG
+and LCAT, about 0.15 mm for GMOH, MMUR, LTAR; finer only inside a
+cropped sub-volume around the leg). Never load a full stack at full
+resolution. All coordinates are tracked in real mm using the
+section 2 voxel sizes. The rest of the package (data, measure,
+takeoff, flight, experiments, animate, run_all) never loads TIFFs.
 Voxel size: read it from each media-manifest CSV and compare to
 the table in section 2. If they differ by more than 1%, stop and
 report both values.
 
-### 3c. Landmarks, in data/landmarks/ (user creates these)
-Placed in 3D Slicer with image spacing set to the voxel size, so
-coordinates are in mm. One file per animal per round:
+### 3c. Landmarks, in data/landmarks/ (placed by builder subagents from CT projections, reviewed by the user)
+One file per animal per round:
 <TAXON>_<DLCID>_r1.mrk.json and <TAXON>_<DLCID>_r2.mrk.json
-Four points on the right leg, labeled exactly:
+Files are 3D Slicer markups JSON with coordinates in mm, so the
+user can open them in Slicer.
+Four points on one complete hind leg (record which side if it can
+be told), labeled exactly:
 - hip: center of the femoral head
 - knee: center of the knee joint
 - ankle: center of the ankle joint
@@ -69,6 +76,36 @@ Four points on the right leg, labeled exactly:
 Read positions from markups[0].controlPoints[i].label and
 .position. Check this against the first real file. If the layout
 differs, stop and report it.
+Method:
+1. Load each TIFF stack in data/scans/<TAXON>_<DLCID>/ downsampled
+   so it fits in memory: read every Nth slice and every Nth pixel,
+   with N chosen so the effective voxel is about 0.3 mm for HGG and
+   LCAT and about 0.15 mm for GMOH, MMUR, LTAR. Never load a full
+   stack. Track the scale so all coordinates are in real mm, using
+   the voxel sizes in section 2.
+2. Threshold to bone. Save maximum intensity projections along all
+   three axes as PNGs with mm tick marks on both axes, in
+   results/landmark_review/.
+3. Look at the projection images. Find one complete hind leg and
+   locate four points: hip (center of femoral head), knee (center
+   of knee joint), ankle (center of ankle joint), mt4 (far end of
+   the fourth metatarsal). Use two projections at right angles to
+   get all three coordinates for each point.
+4. Refine: crop a sub-volume around the leg at finer resolution,
+   re-render, and adjust each point so it sits on the joint.
+5. Save <TAXON>_<DLCID>_r1.mrk.json in data/landmarks/ in the 3D
+   Slicer markups format.
+6. Round 2 must be independent: a fresh builder subagent that is
+   not shown round 1's coordinates, using projections rotated about
+   30 degrees from the axes. Save as _r2.
+7. For each animal, save one overlay image showing the skeleton
+   with the four points and the three segment lines drawn on it,
+   from two angles: results/landmark_review/<TAXON>_<DLCID>.png
+Honesty rules:
+- Never invent a coordinate.
+- If a joint cannot be seen clearly in the images, say so and mark
+  the animal BLOCKED.
+- Do not loosen any pass rule to get a pass.
 
 ### 3d. Web access
 Allowed: public pages that need no login. Not allowed: logging in,
@@ -148,11 +185,17 @@ M1 Data loader
 
 M2 Bone lengths (needs data/landmarks/)
 - Pass, for the five animals:
-  - Round 1 and round 2 lengths agree within 3% for every segment.
+  - Round 1 and round 2 segment lengths agree within 5%.
   - Each of L1, L2, L3 is between 5 mm and 250 mm.
+  - L1 / L2 is between 0.6 and 1.5.
   - results/segment_lengths.csv has dlc_id, taxon, L1_m, L2_m,
     L3_m, L_m, and relative leg length L / m^(1/3).
-- If any landmark file is missing, stop and list what is needed.
+- If a round fails, redo only the point that moved most, up to 2
+  retries per animal. If it still fails, mark that animal BLOCKED
+  with the overlay image path and keep going with the others.
+- REVIEW STOP: after M2, stop once and show the user the five
+  overlay image paths and the segment length table. Continue to M3
+  when the user says continue.
 
 M3 Takeoff
 - Pass:
@@ -204,6 +247,9 @@ M7 Animation and write-up
 - c = 0.40 is assumed, and k rests on one record from a related
   species.
 - No drag, no branch movement, no arm swing or tail.
+- Landmarks were placed by an AI model from CT projections and
+  checked by the user on overlay images, not placed by hand in 3D
+  Slicer.
 
 ## 8. Credits
 - Zehr SM et al. 2014. Scientific Data 1:140019. Data from Dryad,
