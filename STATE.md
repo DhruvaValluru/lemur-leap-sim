@@ -1,10 +1,10 @@
 # State
 
 ## Now
-Milestone: 5
+Milestone: 6
 Attempt: 1
 Last good commit: 17b6064
-Passed: M0, M1, M2 (2 of 5 animals), M3, M4
+Passed: M0, M1, M2 (2 of 5 animals), M3, M4, M5
 
 ## Attempts
 (one line per builder run)
@@ -16,6 +16,7 @@ M2 a1-a2: BLOCKED (no landmark files), then SPEC v3 amendment + landmarking tool
 M2 a3: two independent rounds (axis-aligned vs 30-deg rotated) + compare_rounds table; 107/107; LCAT_6848 ok (4.25%), GMOH_3185 fail (L3 8.68%), HGG/MMUR/LTAR blocked
 M2 a4-a5: GMOH blind retries (r1 ankle via thin slabs, then r2 mt4 via cross-section slabs); L3 diff 7.39% then 3.62%; 107/107; checker PASS as amended (2 of 5 animals)
 M3 a1: closed-form pushoff/calibrate/scale from committed CSV; 245/245; checker PASS
+M5 a1: comparison from committed CSV, 5 published entries web-verified; 254/254; checker PASS
 
 ## Lessons
 (max 8, carried into every builder prompt)
@@ -26,7 +27,7 @@ M3 a1: closed-form pushoff/calibrate/scale from committed CSV; 245/245; checker 
 - Only leapsim/landmarking.py reads TIFFs, always downsampled or cropped.
 - Never invent a coordinate; an unclear joint means BLOCKED for that animal.
 - A failed point is redone by a fresh builder blind to old coordinates; resolve overlapping bones with thin slabs.
-- Before landmarking, confirm the scan contains the whole anatomy needed (three of five did not).
+- Never invent a measurement or citation: blocked animals get empty rows; a number needs a page you opened.
 
 ## Blocked
 HGG_1353, MMUR_7019, LTAR_1902: no usable hind leg in the scans on disk; need other scans from the user. M3-M7 proceed with GMOH and LCAT only unless the user says otherwise.

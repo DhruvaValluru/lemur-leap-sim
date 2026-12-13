@@ -73,6 +73,20 @@
   consistency check, not a prediction.
 - HGG_1353, MMUR_7019, LTAR_1902 are blocked (no lengths) and are not modelled.
 
+## M5: species comparison -- PASSED (attempt 1)
+- Tests: 254/254 passing, 0 skipped. Checker PASS.
+- Model rows (c = 0.40 ASSUMPTION; d m, k body weights, max range m, max vertical rise m):
+  - GMOH A: d 0.0864, k 27.04, range 4.55, rise 2.25 (calibration target).
+  - GMOH B: same as A by construction.
+  - LCAT A: d 0.1782, k 27.04, range 9.38, rise 4.64.
+  - LCAT B: d 0.1782, k 10.68, range 3.56, rise 1.72.
+- Model B matches the published order in the single pairwise comparison (GMOH at or
+  above LCAT); Model A reverses it. One comparison is weak evidence.
+- No species-specific maximum leap was found for any scanned species (published values
+  are genus-level, pooled, a task range, or a lab value; see results/published_leaps.csv).
+- The Loris talking point is NOT demonstrated: LTAR is blocked and has no model result.
+- Files: results/species_comparison.csv, results/species_comparison.md, results/published_leaps.csv.
+
 ## Assumptions
 - M0: each entry-point module (experiments, animate, run_all) exposes a main() function.
 - M0: the package is installed into a gitignored .venv; run every command with .venv/bin/python.
@@ -90,3 +104,9 @@
 - M3: Model B uses m_GMOH = 0.170 kg (the scanned animal) as the reference mass per SPEC section 5, while the anchor record animal weighed 0.250 kg (takeoff.M_ANCHOR_RECORD_KG, informational only).
 - M3: measure.load_segment_table(path=None) defaults to results/segment_lengths.csv under the repo root, resolved from the module file location (src layout, editable install), not the current working directory; measure.ok_segment_rows(table) keeps status == "ok". Both are beyond SPEC section 4.
 - M3: takeoff.vertical_rise_m(v) = v^2 / (2 g) is one function beyond SPEC section 4 (needed for the calibration check and M5).
+- M5: experiments has species_inputs, run_species_comparison, published_table and write_species_comparison(out_dir) beyond SPEC section 4; angles in the CSV are in degrees (column best_angle_deg), everything else SI.
+- M5: takeoff_speed_ms is at the best angle for a level landing (dy = 0); max_vertical_rise_m is for theta = 90 degrees.
+- M5: mass in the comparison is the scanned individual's mass from results/segment_lengths.csv.
+- M5: Loris tardigradus has a published statement but no distance; it is entered as value "no published value found (qualitative: Lorisinae never seen to leap)", kind qualitative, with its URL and quote kept.
+- M5: where a paper's own page could not be read (403 or JavaScript challenge), its abstract was read on Europe PMC and that URL is recorded.
+- M5: one published row per species; when the only readable number was genus-level (Galago) or pooled two species (Lemur catta with Eulemur fulvus), it is entered and flagged in refers_to.

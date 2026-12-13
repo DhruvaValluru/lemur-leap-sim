@@ -1,0 +1,11 @@
+taxon,species,role,dlc_id,status,L_m,mass_kg,model,c,d_m,k,best_angle_deg,takeoff_speed_ms,max_range_m,vertical_takeoff_speed_ms,max_vertical_rise_m
+GMOH,Galago moholi,specialist leaper,3185,ok,0.1440217546148697,0.17,A,0.4,0.08641305276892182,27.03773304962101,44.61283450635884,6.6809025703262375,4.551032522187925,6.6430358270899,2.2499999999999996
+GMOH,Galago moholi,specialist leaper,3185,ok,0.1440217546148697,0.17,B,0.4,0.08641305276892182,27.03773304962101,44.61283450635884,6.6809025703262375,4.551032522187925,6.6430358270899,2.2499999999999996
+HGG,Hapalemur griseus,clinger and leaper,1353,blocked,,0.97,A,0.4,,,,,,,
+HGG,Hapalemur griseus,clinger and leaper,1353,blocked,,0.97,B,0.4,,,,,,,
+LCAT,Lemur catta,generalist,6848,ok,0.2969563753729403,2.76,A,0.4,0.17817382522376415,27.03773304962101,44.61283517004056,9.593286534538588,9.38370821552096,9.538912667505647,4.639242497606201
+LCAT,Lemur catta,generalist,6848,ok,0.2969563753729403,2.76,B,0.4,0.17817382522376415,10.677843605173871,43.967815129669425,5.906641925315035,3.5553196893378125,5.815493670869496,1.724338415051173
+MMUR,Microcebus murinus,small leaper,7019,blocked,,0.065,A,0.4,,,,,,,
+MMUR,Microcebus murinus,small leaper,7019,blocked,,0.065,B,0.4,,,,,,,
+LTAR,Loris tardigradus,slow climber,1902,blocked,,0.172,A,0.4,,,,,,,
+LTAR,Loris tardigradus,slow climber,1902,blocked,,0.172,B,0.4,,,,,,,
