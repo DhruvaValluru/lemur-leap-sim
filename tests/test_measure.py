@@ -228,3 +228,48 @@ def test_segment_table_real():
     assert df["mass_kg"].notna().all() and (df["mass_kg"] > 0).all()
     done = df[df["status"] != "blocked"]
     assert done[["L1_m", "L2_m", "L3_m", "L_m", "rel_leg_length"]].notna().all().all()
+
+
+# --- M3: read the committed segment table (no data/ needed) ---
+REAL_TABLE = Path(__file__).resolve().parents[1] / "results" / "segment_lengths.csv"
+
+
+def test_load_segment_table_real():
+    df = measure.load_segment_table(REAL_TABLE)
+    assert len(df) == 5
+    assert all(isinstance(v, str) for v in df["dlc_id"])
+    assert set(df["status"]) == {"ok", "blocked"}
+    ok = measure.ok_segment_rows(df)
+    assert sorted(ok["taxon"]) == ["GMOH", "LCAT"]
+    assert ok[["L1_m", "L2_m", "L3_m", "L_m", "mass_kg"]].notna().all().all()
+    g = ok[ok["taxon"] == "GMOH"].iloc[0]
+    assert g["dlc_id"] == "3185"
+    assert g["L1_m"] + g["L2_m"] + g["L3_m"] == pytest.approx(g["L_m"], rel=1e-9)
+
+
+def test_load_segment_table_default_path_ignores_cwd(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert len(measure.load_segment_table()) == 5
+
+
+def test_load_segment_table_synthetic(tmp_path):
+    p = tmp_path / "t.csv"
+    p.write_text("dlc_id,taxon,status,L1_m,L2_m,L3_m,L_m,mass_kg\n"
+                 "0042,AAA,ok,0.1,0.08,0.03,0.21,1.0\n"
+                 "7,BBB,blocked,,,,,2.0\n"
+                 "8,CCC,fail,0.1,0.08,0.03,0.21,1.0\n")
+    df = measure.load_segment_table(p)
+    assert list(df["dlc_id"]) == ["0042", "7", "8"]
+    assert list(measure.ok_segment_rows(df)["taxon"]) == ["AAA"]
+
+
+def test_load_segment_table_missing(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        measure.load_segment_table(tmp_path / "nope.csv")
+
+
+def test_load_segment_table_missing_column(tmp_path):
+    p = tmp_path / "t.csv"
+    p.write_text("dlc_id,taxon\n1,AAA\n")
+    with pytest.raises(ValueError):
+        measure.load_segment_table(p)

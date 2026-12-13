@@ -148,3 +148,34 @@ def build_segment_table(landmark_dir, weights_df, animals=ANIMALS):
     df = pd.DataFrame(rows)
     df["dlc_id"] = df["dlc_id"].astype(object)
     return df
+
+
+SEGMENT_TABLE_COLUMNS = ("dlc_id", "taxon", "status", "L1_m", "L2_m", "L3_m", "L_m", "mass_kg")
+# Default table: <repo>/results/segment_lengths.csv, found from this file's location
+# (src/leapsim/measure.py -> repo root), not from the current working directory.
+# This works for the editable/src-layout install used here; pass path explicitly otherwise.
+DEFAULT_SEGMENT_TABLE = Path(__file__).resolve().parents[2] / "results" / "segment_lengths.csv"
+
+
+def load_segment_table(path=None):
+    """Read the committed segment table (lengths in m, mass in kg); dlc_id is text.
+
+    path=None reads results/segment_lengths.csv under the repo root, resolved from
+    this file's location, independent of the current working directory.
+    """
+    import pandas as pd
+
+    path = DEFAULT_SEGMENT_TABLE if path is None else Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"segment table not found: {path}")
+    df = pd.read_csv(path, dtype={"dlc_id": str, "taxon": str, "status": str})
+    missing = [c for c in SEGMENT_TABLE_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"{path}: missing column(s) {missing}")
+    df["dlc_id"] = df["dlc_id"].astype(object)
+    return df
+
+
+def ok_segment_rows(table):
+    """Rows of a segment table with status == 'ok' (measured legs only)."""
+    return table[table["status"] == "ok"].reset_index(drop=True)

@@ -1,11 +1,10 @@
 # State
 
 ## Now
-Milestone: 3
-Attempt: 0
+Milestone: 5
+Attempt: 1
 Last good commit: e66dbb6
-Passed: M0, M1, M4, M2 (2 of 5 animals)
-REVIEW STOP after M2: wait for the user's 'continue' before M3
+Passed: M0, M1, M2 (2 of 5 animals), M3, M4
 
 ## Attempts
 (one line per builder run)
@@ -16,6 +15,7 @@ M4 a1: closed-form range + bounded minimize_scalar best_angle, takeoff_speed; 56
 M2 a1-a2: BLOCKED (no landmark files), then SPEC v3 amendment + landmarking tools; 100/100; MMUR_7019 stack found to be a 22 mm slab
 M2 a3: two independent rounds (axis-aligned vs 30-deg rotated) + compare_rounds table; 107/107; LCAT_6848 ok (4.25%), GMOH_3185 fail (L3 8.68%), HGG/MMUR/LTAR blocked
 M2 a4-a5: GMOH blind retries (r1 ankle via thin slabs, then r2 mt4 via cross-section slabs); L3 diff 7.39% then 3.62%; 107/107; checker PASS as amended (2 of 5 animals)
+M3 a1: closed-form pushoff/calibrate/scale from committed CSV; 245/245; checker PASS
 
 ## Lessons
 (max 8, carried into every builder prompt)

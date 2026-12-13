@@ -60,6 +60,19 @@
   Physical extents of the others from slice size and count (not loaded): GMOH
   75 x 101 x 281 mm, HGG 78 x 199 x 199 mm, LCAT 384 x 112 x 295 mm, LTAR 97 x 43 x 134 mm.
 
+## M3: takeoff -- PASSED (attempt 1)
+- Tests: 245/245 passing, 0 skipped (logs/m3-closeout.txt). Checker PASS.
+- GMOH_3185: d 0.086413 m (c = 0.40 ASSUMPTION), k_anchor 27.038 body weights.
+- LCAT_6848: d 0.178174 m, Model B k 10.678 body weights (12 or less: yes, untuned).
+- Finding: k_anchor of 27 body weights is a mean pushoff force and is far above the
+  published peak takeoff forces of 6-12 body weights.
+- Finding: Model A gives LCAT an impossible 4.64 m vertical rise.
+- Finding: the k <= 12 result is fragile. Model B k for LCAT is 12.73 at c = 0.50 and
+  9.21 at c = 0.30, and 12.14 if the record animal's 0.250 kg were the reference mass.
+- Finding: the 2.25 m calibration is an identity by construction, so it is a
+  consistency check, not a prediction.
+- HGG_1353, MMUR_7019, LTAR_1902 are blocked (no lengths) and are not modelled.
+
 ## Assumptions
 - M0: each entry-point module (experiments, animate, run_all) exposes a main() function.
 - M0: the package is installed into a gitignored .venv; run every command with .venv/bin/python.
@@ -73,3 +86,7 @@
 - M2 tools: the overlay projects along the two shortest volume axes.
 - M2 GMOH_3185 retry 1: ankle re-placed blind from thin slabs at (35.8, 31.9, 207.9) mm; it was 1.80 mm from old r1 and 1.28 mm from old r2, so the r1 ankle was replaced (r2 untouched). L3 difference fell from 8.68% to 7.39%, still above 5%; original r1 file is kept in logs/m2_gmoh_retry1.log.
 - M2 GMOH_3185 retry 2 (last allowed): after retry 1 ankle and mt4 were tied at 1.28 / 1.27 mm between rounds, so the lower-confidence point (mt4) was redone. mt4 re-placed blind from cross-section slabs (all five metatarsals counted; hallux, then rays 2-5) at (47.6, 42.6, 234.2) mm; it was 0.10 mm from old r1 and 1.23 mm from old r2, so the r2 mt4 was replaced (r1 untouched). L3 difference fell from 7.39% to 3.62%; GMOH_3185 now ok. Original r2 file is kept in logs/m2_gmoh_retry2.log.
+- M3: c = 0.40 is an ASSUMPTION (crouched hip-to-toe distance as a fraction of leg length; takeoff.C_CROUCH), swept 0.30-0.50 in M6.
+- M3: Model B uses m_GMOH = 0.170 kg (the scanned animal) as the reference mass per SPEC section 5, while the anchor record animal weighed 0.250 kg (takeoff.M_ANCHOR_RECORD_KG, informational only).
+- M3: measure.load_segment_table(path=None) defaults to results/segment_lengths.csv under the repo root, resolved from the module file location (src layout, editable install), not the current working directory; measure.ok_segment_rows(table) keeps status == "ok". Both are beyond SPEC section 4.
+- M3: takeoff.vertical_rise_m(v) = v^2 / (2 g) is one function beyond SPEC section 4 (needed for the calibration check and M5).
