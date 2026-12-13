@@ -3,7 +3,7 @@
 ## Now
 Milestone: 3
 Attempt: 0
-Last good commit: PENDING
+Last good commit: e66dbb6
 Passed: M0, M1, M4, M2 (2 of 5 animals)
 REVIEW STOP after M2: wait for the user's 'continue' before M3
 
