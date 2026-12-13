@@ -1,10 +1,10 @@
 # State
 
 ## Now
-Milestone: 6
+Milestone: 7
 Attempt: 1
 Last good commit: fda0745
-Passed: M0, M1, M2 (2 of 5 animals), M3, M4, M5
+Passed: M0-M6 (M2 for 2 of 5 animals)
 
 ## Attempts
 (one line per builder run)
@@ -17,6 +17,7 @@ M2 a3: two independent rounds (axis-aligned vs 30-deg rotated) + compare_rounds 
 M2 a4-a5: GMOH blind retries (r1 ankle via thin slabs, then r2 mt4 via cross-section slabs); L3 diff 7.39% then 3.62%; 107/107; checker PASS as amended (2 of 5 animals)
 M3 a1: closed-form pushoff/calibrate/scale from committed CSV; 245/245; checker PASS
 M5 a1: comparison from committed CSV, 5 published entries web-verified; 254/254; checker PASS
+M6 a1: swap (mass-only hypothetical), re-calibrated c sweep, n=2 scatter; 263/263; checker PASS
 
 ## Lessons
 (max 8, carried into every builder prompt)

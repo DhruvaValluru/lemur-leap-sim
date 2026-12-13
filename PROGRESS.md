@@ -87,6 +87,17 @@
 - The Loris talking point is NOT demonstrated: LTAR is blocked and has no model result.
 - Files: results/species_comparison.csv, results/species_comparison.md, results/published_leaps.csv.
 
+## M6: experiments -- PASSED (attempt 1)
+- Tests: 263/263 passing, 0 skipped (logs/m6-closeout.txt). Checker PASS.
+- Swap (mass-only hypothetical: LTAR mass, GMOH proportions): L 0.14458 m, range 4.569 m
+  (Model A) / 4.551 m (Model B). Nearly identical to GMOH because the masses differ by 1.2%.
+- Sensitivity: the c sweep (0.30 to 0.50) never changes the ranking. Ranges move about 1%
+  because k is re-calibrated at each c.
+- Model B LCAT k across the sweep: 9.21, 9.89, 10.68, 11.61, 12.73 body weights. Above 12 at
+  c = 0.50.
+- Scatter: n = 2 measured species; no trend can be shown.
+- Files: results/exp1_swap, exp2_sensitivity, exp3_scatter (.csv and .png), results/experiments.md.
+
 ## Assumptions
 - M0: each entry-point module (experiments, animate, run_all) exposes a main() function.
 - M0: the package is installed into a gitignored .venv; run every command with .venv/bin/python.
@@ -110,3 +121,7 @@
 - M5: Loris tardigradus has a published statement but no distance; it is entered as value "no published value found (qualitative: Lorisinae never seen to leap)", kind qualitative, with its URL and quote kept.
 - M5: where a paper's own page could not be read (403 or JavaScript challenge), its abstract was read on Europe PMC and that URL is recorded.
 - M5: one published row per species; when the only readable number was genus-level (Galago) or pooled two species (Lemur catta with Eulemur fulvus), it is entered and flagged in refers_to.
+- M6: k_anchor is re-calibrated at each c in the sensitivity sweep (k_anchor = 1 + 2.25 / d_GMOH(c)), so GMOH's vertical rise stays 2.25 m at every c.
+- M6: the swap uses LTAR's mass only (0.172 kg) with GMOH's L / m^(1/3); no leg length is used for the real LTAR and no row is written for it.
+- M6: run_swap, run_sensitivity and run_scatter take optional table and out_dir arguments (out_dir=None returns the DataFrame without writing files); the hypothetical animal's taxon label is "LTAR mass + GMOH proportions (hypothetical)".
+- M6: the species order in the sweep is compared with the order at c = 0.40; d is computed as L * (1 - c).
