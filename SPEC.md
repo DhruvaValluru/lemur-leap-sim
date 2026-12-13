@@ -62,7 +62,7 @@ Voxel size: read it from each media-manifest CSV and compare to
 the table in section 2. If they differ by more than 1%, stop and
 report both values.
 
-### 3c. Landmarks, in data/landmarks/ (placed by builder subagents from CT projections, reviewed by the user)
+### 3c. Landmarks, in data/landmarks/ (placed by builder subagents from CT projections, not yet reviewed by a human)
 One file per animal per round:
 <TAXON>_<DLCID>_r1.mrk.json and <TAXON>_<DLCID>_r2.mrk.json
 Files are 3D Slicer markups JSON with coordinates in mm, so the
@@ -247,9 +247,7 @@ M7 Animation and write-up
 - c = 0.40 is assumed, and k rests on one record from a related
   species.
 - No drag, no branch movement, no arm swing or tail.
-- Landmarks were placed by an AI model from CT projections and
-  checked by the user on overlay images, not placed by hand in 3D
-  Slicer.
+- Landmarks were placed by an AI model from CT projections and re-examined by a separate AI check on thin-slab images. No human has checked them, and they were not placed by hand in 3D Slicer.
 
 ## 8. Credits
 - Zehr SM et al. 2014. Scientific Data 1:140019. Data from Dryad,

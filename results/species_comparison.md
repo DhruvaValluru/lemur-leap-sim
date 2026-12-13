@@ -99,9 +99,8 @@ power, not bone lengths alone, to explain why.
 - c = 0.40 is assumed, and k rests on one record from a related species: the 2.25 m jump
   is for Galago senegalensis (a 0.250 kg animal), the scan is Galago moholi (0.170 kg).
 - No drag, no branch movement, no arm swing or tail.
-- Landmarks were placed by an AI model from CT projections and checked by the user on
-  overlay images, not placed by hand in 3D Slicer.
-  At the review stop the user was given the overlay image paths and the segment table and replied to continue; no corrections to the landmarks were made.
+- Landmarks were placed by an AI model from CT projections and re-examined by a separate AI check on thin-slab images. No human has checked them, and they were not placed by hand in 3D Slicer.
+  The user was given the overlay image paths at a review stop but did not review them.
   The two rounds differed by up to 3.6%
   (GMOH) and 4.3% (LCAT) in a segment length.
 - The published values are of mixed kinds, one is genus-level, one pools two species, and

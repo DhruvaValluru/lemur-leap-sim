@@ -55,7 +55,7 @@ Four points were marked on one hind leg: hip (centre of the femoral head), knee,
 mt4 (far end of the fourth metatarsal). They give three segments: L1 = hip to knee,
 L2 = knee to ankle, L3 = ankle to mt4. Leg length is L = L1 + L2 + L3.
 
-Landmarks were placed by an AI model from CT projections and checked by the user on overlay images, not placed by hand in 3D Slicer.
+Landmarks were placed by an AI model from CT projections and re-examined by a separate AI check on thin-slab images. No human has checked them, and they were not placed by hand in 3D Slicer.
 
 - The CT stacks were loaded downsampled, thresholded to bone, and viewed as projections
   with mm tick marks.
@@ -217,9 +217,8 @@ not leap.
 - Scans are cadavers. Bones only, no muscle data.
 - c = 0.40 is assumed, and k rests on one record from a related species.
 - No drag, no branch movement, no arm swing or tail.
-- Landmarks were placed by an AI model from CT projections and checked by the user on
-  overlay images, not placed by hand in 3D Slicer.
-  At the review stop the user was given the overlay image paths and the segment table and replied to continue; no corrections to the landmarks were made.
+- Landmarks were placed by an AI model from CT projections and re-examined by a separate AI check on thin-slab images. No human has checked them, and they were not placed by hand in 3D Slicer.
+  The user was given the overlay image paths at a review stop but did not review them.
 - The two landmark rounds are both AI placements. Their agreement measures repeatability,
   not accuracy.
 - The LCAT leg bones look short for a 2.76 kg adult. This is the checker's impression from

@@ -146,10 +146,11 @@
 - M7: both animals take off from the same point at t = 0 and land level (dy = 0), at the best angle from the M5 table.
 - M7: run_all treats local data as present when data/landmarks has at least one .mrk.json and both DLC CSVs exist (only the weight file is read). results/species_comparison.md, results/experiments.md and README.md are hand-written and are not regenerated.
 - M7: README licences: no licence was verified for the Dryad weight data beyond "see the Dryad record", and the repo has no licence file; both are stated as such.
+- 2026-12-13 correction (user-ordered SPEC amendment, wording only): the earlier statement that the user had checked the landmarks on overlay images was false. The user was given the overlay paths at a review stop but did not review them. The sentence was replaced in SPEC.md, README.md and results/species_comparison.md. No landmark, number or code changed.
 
 ## Open items for the user
 - (a) HGG_1353, MMUR_7019, LTAR_1902 need full-body, bone-visible scans before they can be measured.
 - (b) The four overlay PNGs in results/landmark_review/ are on disk but not committed, pending the user's decision (derived from CC BY-NC scans).
 - (c) LCAT leg bones may be short for a 2.76 kg adult; unresolved.
-- (d) The README's "checked by the user" wording rests on the review stop.
+- (d) RESOLVED 2026-12-13 by rewording: the user stated they did not review the overlay images, so the landmark sentence in SPEC.md (sections 3c and 7), README.md and results/species_comparison.md now says no human has checked the landmarks. A human review of the overlays in results/landmark_review/ is still outstanding.
 - (e) The repo has no licence file and the Dryad data licence was not verified.
