@@ -15,3 +15,6 @@ __pycache__/
 # Landmarking working images (final overlays are decided later)
 results/landmark_review/_smoke/
 results/landmark_review/work/
+
+# Fresh-clone test area (M7)
+.freshclone/

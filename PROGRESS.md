@@ -98,6 +98,16 @@
 - Scatter: n = 2 measured species; no trend can be shown.
 - Files: results/exp1_swap, exp2_sensitivity, exp3_scatter (.csv and .png), results/experiments.md.
 
+## M7: animation, README, run_all -- BUILT (attempt 1), awaiting checker
+- src/leapsim/animate.py: results/leaps.gif (Model B, one leap per measured species, GMOH and
+  LCAT; HGG, MMUR, LTAR named in the caption as not measured) and results/leaps.png (both
+  models, Model A dashed, Model B solid).
+- src/leapsim/run_all.py: `python -m leapsim.run_all` rebuilds every CSV and figure from the
+  committed results/segment_lengths.csv; rebuilds that file only when data/dlc and
+  data/landmarks are present, else prints a SKIPPED line. Summary block says what needs local data.
+- README.md: question, data, method, results, limits, credits, how to run.
+- Fresh-clone test in .freshclone/ (gitignored): see logs/m7_freshclone.log.
+
 ## Assumptions
 - M0: each entry-point module (experiments, animate, run_all) exposes a main() function.
 - M0: the package is installed into a gitignored .venv; run every command with .venv/bin/python.
@@ -125,3 +135,8 @@
 - M6: the swap uses LTAR's mass only (0.172 kg) with GMOH's L / m^(1/3); no leg length is used for the real LTAR and no row is written for it.
 - M6: run_swap, run_sensitivity and run_scatter take optional table and out_dir arguments (out_dir=None returns the DataFrame without writing files); the hypothetical animal's taxon label is "LTAR mass + GMOH proportions (hypothetical)".
 - M6: the species order in the sweep is compared with the order at c = 0.40; d is computed as L * (1 - c).
+- M7: animate.main() and run_all.main() keep no parameters (M0 signature tests); the work is in animate.make_animation(out_path=None, model="B", c=C_CROUCH, table=None), animate.make_static(out_path=None, c, table=None) and run_all.run(out_dir=None, data_dir=None). out_path=None means results/leaps.gif or results/leaps.png under the repo root, not the current directory.
+- M7: the GIF has 48 flight frames plus a 12-frame hold at 40 ms per frame; Pillow stores the identical hold frames as one long frame, so the file reports 48 frames. Playback is about half real speed (stated on the figure).
+- M7: both animals take off from the same point at t = 0 and land level (dy = 0), at the best angle from the M5 table.
+- M7: run_all treats local data as present when data/landmarks has at least one .mrk.json and both DLC CSVs exist (only the weight file is read). results/species_comparison.md, results/experiments.md and README.md are hand-written and are not regenerated.
+- M7: README licences: no licence was verified for the Dryad weight data beyond "see the Dryad record", and the repo has no licence file; both are stated as such.
