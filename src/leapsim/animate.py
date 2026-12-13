@@ -231,8 +231,9 @@ def make_static(out_path=None, c=takeoff.C_CROUCH, table=None):
                for x in both["B"]]
     handles += [Line2D([], [], color=MUTED, label=f"Model {m}: " + MODEL_TITLES[m].split("(")[1].rstrip(")"),
                        **styles[m]) for m in experiments.MODELS]
-    ax.legend(handles=handles, loc="upper right", fontsize=8.5, frameon=False, labelcolor=INK, ncol=2,
-              borderaxespad=0.2, handlelength=2.6)
+    # Below the ground line, where no trajectory can run (every path has height >= 0).
+    ax.legend(handles=handles, loc="lower left", fontsize=8.5, frameon=False, labelcolor=INK, ncol=1,
+              borderaxespad=0.6, handlelength=2.6)
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
     return out_path

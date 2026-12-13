@@ -84,7 +84,7 @@ For LTAR the placement used slices of a stained scan, not projections.
 - LCAT passed with no retries (largest difference 4.25%).
 - LTAR passed with no retries (largest difference 4.65%, on L3).
 
-The overlay images used for the review are produced locally in `results/landmark_review/`
+The overlay images produced for review are written locally in `results/landmark_review/`
 and are not in the repository.
 
 ### Physics
@@ -117,7 +117,8 @@ calibration target, not a prediction.
 
 ## Results
 
-Every number below comes from the CSV files in `results/`.
+Every number below comes from the CSV files in `results/`, except the bone-length
+comparison table, which comes from `results/landmark_checks.md`.
 
 ### Leg segments (`results/segment_lengths.csv`)
 

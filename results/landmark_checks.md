@@ -6,6 +6,10 @@ The LTAR rows in Part C and all of Part D were added in audit part 2, after LTAR
 landmarked on its stained scan. Part E records the independent AI check of LTAR_1902 that
 followed. All lengths are in mm unless stated. No human has checked the landmarks.
 
+## Part A. Wording correction
+
+See the audit entry in PROGRESS.md.
+
 ## Part B. What scan data is on disk
 
 Method: every file under data/scans/ was listed at every depth (names and sizes only).
