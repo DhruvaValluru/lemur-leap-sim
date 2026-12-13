@@ -3,7 +3,7 @@
 ## Now
 Milestone: 5
 Attempt: 1
-Last good commit: e66dbb6
+Last good commit: 17b6064
 Passed: M0, M1, M2 (2 of 5 animals), M3, M4
 
 ## Attempts
