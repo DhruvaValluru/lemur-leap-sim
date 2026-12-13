@@ -71,3 +71,80 @@ def segment_lengths_m(landmarks):
     """Return (L1, L2, L3) in metres: hip-knee, knee-ankle, ankle-mt4 (input mm)."""
     p = [np.asarray(landmarks[l], dtype=float) for l in LABELS]
     return tuple(float(np.linalg.norm(p[i + 1] - p[i])) / 1000.0 for i in range(3))
+
+
+SEGMENTS = ("L1", "L2", "L3")
+ANIMALS = (("GMOH", "3185"), ("HGG", "1353"), ("LCAT", "6848"), ("MMUR", "7019"), ("LTAR", "1902"))
+AGREE_PCT = 5.0            # rounds must agree within this percentage
+RANGE_MM = (5.0, 250.0)    # allowed length of each segment, mm
+RATIO_L1_L2 = (0.6, 1.5)   # allowed L1 / L2
+
+
+def compare_rounds(lm1, lm2):
+    """Compare two landmark rounds ({label: xyz mm}) against the SPEC M2 rules.
+
+    Returns segments {L1..L3: r1_mm, r2_mm, pct_diff} with pct_diff =
+    |r1 - r2| / mean * 100, displacement_mm per label (3D, mm), most_moved
+    (label with the largest displacement), max_round_diff_pct, L1_over_L2 per
+    round, and booleans agree_5pct, in_5_250mm, ratio_ok (the last two need
+    both rounds to pass).
+    """
+    r1 = [v * 1000.0 for v in segment_lengths_m(lm1)]
+    r2 = [v * 1000.0 for v in segment_lengths_m(lm2)]
+    segments = {}
+    for name, a, b in zip(SEGMENTS, r1, r2):
+        mean = (a + b) / 2.0
+        pct = abs(a - b) / mean * 100.0 if mean > 0 else float("nan")
+        segments[name] = {"r1_mm": a, "r2_mm": b, "pct_diff": pct}
+    disp = {l: float(np.linalg.norm(np.asarray(lm1[l], float) - np.asarray(lm2[l], float)))
+            for l in LABELS}
+    pcts = [segments[s]["pct_diff"] for s in SEGMENTS]
+    ratios = {"r1": r1[0] / r1[1] if r1[1] > 0 else float("nan"),
+              "r2": r2[0] / r2[1] if r2[1] > 0 else float("nan")}
+    return {
+        "segments": segments,
+        "displacement_mm": disp,
+        "most_moved": max(LABELS, key=lambda l: disp[l]),
+        "max_round_diff_pct": float(max(pcts)),
+        "L1_over_L2": ratios,
+        "agree_5pct": bool(all(p <= AGREE_PCT for p in pcts)),
+        "in_5_250mm": bool(all(RANGE_MM[0] <= v <= RANGE_MM[1] for v in r1 + r2)),
+        "ratio_ok": bool(all(RATIO_L1_L2[0] <= r <= RATIO_L1_L2[1] for r in ratios.values())),
+    }
+
+
+def build_segment_table(landmark_dir, weights_df, animals=ANIMALS):
+    """One row per (taxon, dlc_id): mean-of-rounds segment lengths in m and status.
+
+    status: ok (both rounds present, all rules pass), fail (both present, a
+    rule fails), blocked (a round file is missing; lengths NaN). mass_kg is the
+    adult mass; rel_leg_length = L_m / mass_kg ** (1/3) in m kg^(-1/3).
+    """
+    import pandas as pd
+
+    from leapsim.data import adult_mass_kg
+
+    landmark_dir = Path(landmark_dir)
+    nan = float("nan")
+    rows = []
+    for taxon, dlc_id in animals:
+        dlc_id = str(dlc_id)
+        row = {"dlc_id": dlc_id, "taxon": taxon, "status": "blocked",
+               "L1_m": nan, "L2_m": nan, "L3_m": nan, "L_m": nan,
+               "mass_kg": adult_mass_kg(weights_df, dlc_id),
+               "rel_leg_length": nan, "L1_over_L2": nan, "max_round_diff_pct": nan}
+        paths = [landmark_dir / f"{taxon}_{dlc_id}_r{k}.mrk.json" for k in (1, 2)]
+        if all(p.is_file() for p in paths):
+            c = compare_rounds(load_landmarks(paths[0]), load_landmarks(paths[1]))
+            L = [(c["segments"][s]["r1_mm"] + c["segments"][s]["r2_mm"]) / 2.0 / 1000.0
+                 for s in SEGMENTS]
+            passed = c["agree_5pct"] and c["in_5_250mm"] and c["ratio_ok"]
+            row.update(status="ok" if passed else "fail",
+                       L1_m=L[0], L2_m=L[1], L3_m=L[2], L_m=sum(L),
+                       rel_leg_length=sum(L) / row["mass_kg"] ** (1.0 / 3.0),
+                       L1_over_L2=L[0] / L[1],
+                       max_round_diff_pct=c["max_round_diff_pct"])
+        rows.append(row)
+    df = pd.DataFrame(rows)
+    df["dlc_id"] = df["dlc_id"].astype(object)
+    return df

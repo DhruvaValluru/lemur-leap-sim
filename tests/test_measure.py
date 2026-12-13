@@ -9,6 +9,8 @@ SIGNATURES = {
     "voxel_size_mm": ["scan_dir"],
     "load_landmarks": ["path"],
     "segment_lengths_m": ["landmarks"],
+    "compare_rounds": ["lm1", "lm2"],
+    "build_segment_table": ["landmark_dir", "weights_df", "animals"],
 }
 
 SCANS = Path(__file__).resolve().parents[1] / "data" / "scans"
@@ -117,3 +119,112 @@ def test_landmarks_wrong_units(tmp_path):
     p = _mrk(tmp_path / "um.mrk.json", list(PTS.items()), units="um")
     with pytest.raises(ValueError, match=r"um\.mrk\.json.*mm"):
         measure.load_landmarks(p)
+
+
+# ---- M2: round comparison and segment table
+import pandas as pd
+
+ANIMALS = [("GMOH", "3185"), ("HGG", "1353"), ("LCAT", "6848"), ("MMUR", "7019"), ("LTAR", "1902")]
+TABLE_COLS = ["dlc_id", "taxon", "status", "L1_m", "L2_m", "L3_m", "L_m", "mass_kg",
+              "rel_leg_length", "L1_over_L2", "max_round_diff_pct"]
+LANDMARKS = SCANS.parent / "landmarks"
+WEIGHTS = SCANS.parent / "dlc" / "DataRecord_3_DLC_Weight_File_05Feb2019.csv"
+
+
+def _np(pts):
+    return {k: np.asarray(v, dtype=float) for k, v in pts.items()}
+
+
+def _weights(animals=ANIMALS, grams=1000.0):
+    return pd.DataFrame([{"taxon": t, "dlc_id": i, "age_category": "adult",
+                          "preg_status": "NP", "weight_g": grams} for t, i in animals])
+
+
+def _save_rounds(d, taxon, dlc_id, r1, r2=None):
+    _mrk(d / f"{taxon}_{dlc_id}_r1.mrk.json", list(r1.items()))
+    if r2 is not None:
+        _mrk(d / f"{taxon}_{dlc_id}_r2.mrk.json", list(r2.items()))
+
+
+def test_compare_rounds_identical():
+    c = measure.compare_rounds(_np(PTS), _np(PTS))
+    for seg, mm in zip(("L1", "L2", "L3"), (100.0, 80.0, 30.0)):
+        assert c["segments"][seg]["r1_mm"] == pytest.approx(mm)
+        assert c["segments"][seg]["r2_mm"] == pytest.approx(mm)
+        assert c["segments"][seg]["pct_diff"] == pytest.approx(0.0, abs=1e-12)
+    assert all(v == pytest.approx(0.0, abs=1e-12) for v in c["displacement_mm"].values())
+    assert set(c["displacement_mm"]) == set(measure.LABELS)
+    assert c["max_round_diff_pct"] == pytest.approx(0.0, abs=1e-12)
+    assert c["agree_5pct"] is True and c["in_5_250mm"] is True and c["ratio_ok"] is True
+
+
+def test_compare_rounds_mt4_moved():
+    moved = dict(PTS, mt4=(33.166, 80, 100))  # L3 30 -> 33.166 mm: 10.0% of the mean
+    c = measure.compare_rounds(_np(PTS), _np(moved))
+    assert c["segments"]["L3"]["pct_diff"] == pytest.approx(10.0, abs=0.05)
+    assert c["segments"]["L1"]["pct_diff"] == pytest.approx(0.0, abs=1e-12)
+    assert c["most_moved"] == "mt4"
+    assert c["displacement_mm"]["mt4"] == pytest.approx(3.166)
+    assert c["agree_5pct"] is False
+    assert c["in_5_250mm"] is True and c["ratio_ok"] is True
+
+
+def test_compare_rounds_ratio_rule():
+    pts = dict(PTS, ankle=(0, 50, 100), mt4=(30, 50, 100))  # L1/L2 = 100/50 = 2.0
+    c = measure.compare_rounds(_np(pts), _np(pts))
+    assert c["ratio_ok"] is False
+    assert c["agree_5pct"] is True and c["in_5_250mm"] is True
+
+
+def test_compare_rounds_range_rule():
+    short = dict(PTS, mt4=(3, 80, 100))  # L3 = 3 mm
+    c = measure.compare_rounds(_np(short), _np(short))
+    assert c["in_5_250mm"] is False
+    assert c["agree_5pct"] is True and c["ratio_ok"] is True
+    # failing in only one round is still a failure
+    assert measure.compare_rounds(_np(PTS), _np(short))["in_5_250mm"] is False
+    long = dict(PTS, knee=(0, 0, 260), ankle=(0, 240, 260), mt4=(30, 240, 260))  # L1 = 260 mm
+    assert measure.compare_rounds(_np(long), _np(long))["in_5_250mm"] is False
+
+
+def test_segment_table_synthetic(tmp_path):
+    moved = dict(PTS, mt4=(33.166, 80, 100))
+    _save_rounds(tmp_path, "GMOH", "3185", PTS, PTS)        # ok
+    _save_rounds(tmp_path, "HGG", "1353", PTS, moved)       # fail
+    _save_rounds(tmp_path, "LCAT", "6848", PTS)             # r2 missing -> blocked
+    df = measure.build_segment_table(tmp_path, _weights(grams=8000.0), ANIMALS)
+    assert list(df.columns) == TABLE_COLS
+    assert list(df["dlc_id"]) == [i for _, i in ANIMALS]
+    assert all(isinstance(i, str) for i in df["dlc_id"])
+    assert list(df["taxon"]) == [t for t, _ in ANIMALS]
+    assert list(df["status"]) == ["ok", "fail", "blocked", "blocked", "blocked"]
+    assert df["mass_kg"].tolist() == pytest.approx([8.0] * 5)
+
+    ok = df.iloc[0]
+    assert (ok.L1_m, ok.L2_m, ok.L3_m) == pytest.approx((0.100, 0.080, 0.030))
+    assert ok.L_m == pytest.approx(0.210)
+    assert ok.rel_leg_length == pytest.approx(0.210 / 2.0)  # 8 kg ** (1/3) = 2
+    assert ok.L1_over_L2 == pytest.approx(1.25)
+    assert ok.max_round_diff_pct == pytest.approx(0.0, abs=1e-12)
+
+    bad = df.iloc[1]
+    assert bad.L3_m == pytest.approx((0.030 + 0.033166) / 2)  # mean of the rounds
+    assert bad.max_round_diff_pct == pytest.approx(10.0, abs=0.05)
+
+    for _, row in df.iloc[2:].iterrows():
+        for col in ("L1_m", "L2_m", "L3_m", "L_m", "rel_leg_length", "L1_over_L2",
+                    "max_round_diff_pct"):
+            assert np.isnan(row[col]), col
+
+
+def test_segment_table_real():
+    if not LANDMARKS.is_dir() or not WEIGHTS.is_file():
+        pytest.skip("data/landmarks or the DLC weight file is absent")
+    from leapsim import data
+    df = measure.build_segment_table(LANDMARKS, data.load_weights(WEIGHTS), ANIMALS)
+    assert len(df) == 5
+    assert list(df.columns) == TABLE_COLS
+    assert set(df["status"]) <= {"ok", "fail", "blocked"}
+    assert df["mass_kg"].notna().all() and (df["mass_kg"] > 0).all()
+    done = df[df["status"] != "blocked"]
+    assert done[["L1_m", "L2_m", "L3_m", "L_m", "rel_leg_length"]].notna().all().all()

@@ -140,6 +140,19 @@ def test_render_overlay(scan, tmp_path):
     assert Image.open(out).size[0] > 100
 
 
+def test_render_overlay_leg_crop(scan, tmp_path):
+    pts = {"hip": (0.5, 0.5, 0.5), "knee": (1.0, 1.0, 1.0), "ankle": (1.5, 2.0, 1.0), "mt4": (2.0, 2.5, 1.5)}
+    full = lm.render_overlay(scan, pts, None, tmp_path / "ov.png", target_voxel_mm=0.05)
+    leg = lm.render_overlay(scan, pts, pts, tmp_path / "ov_leg.png", target_voxel_mm=0.05,
+                            leg_margin_mm=0.3)
+    assert leg.endswith("ov_leg.png")
+    # three panels instead of two
+    assert Image.open(leg).size[0] > Image.open(full).size[0]
+    with pytest.raises(ValueError, match="landmark"):
+        lm.render_overlay(scan, None, None, tmp_path / "none.png", target_voxel_mm=0.05,
+                          leg_margin_mm=0.3)
+
+
 def test_write_mrk_json_round_trip(tmp_path):
     pts = {"hip": (1.25, 2.5, 3.0), "knee": (1.25, 2.5, 103.0),
            "ankle": (1.25, 82.5, 103.0), "mt4": (31.25, 82.5, 103.0)}

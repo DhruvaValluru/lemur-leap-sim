@@ -20,7 +20,28 @@
 - Best angle: 37.03, 42.57, 43.89, 44.79, 44.95 deg for k = 2, 5, 10, 50, 200.
 - takeoff_speed is already implemented; the other three takeoff functions are still M3 stubs.
 
-## M2: bone lengths -- IN PROGRESS (tools built, no landmarks placed yet)
+## M2: bone lengths -- PASSED for 2 of 5 animals (SPEC v3, checker PASS as amended); 3 BLOCKED
+- Tests: 107/107 passing. Landmarks are AI-placed from CT projections in two independent
+  rounds (round 1 axis-aligned views, round 2 views rotated 30 deg); values are round means.
+- GMOH_3185: L1 58.09 mm, L2 54.65 mm, L3 31.28 mm, L 0.14402 m, relative leg length
+  0.2600 m/kg^(1/3), worst round difference 3.62%, after 2 retries. Retry 1 replaced the
+  r1 ankle; retry 2 replaced the r2 mt4. After retry 1 ankle and mt4 were tied at
+  1.28 / 1.27 mm between rounds and the Director chose mt4 as the lower-confidence point;
+  the checker called this consistent in spirit but not the literal most-moved point.
+- LCAT_6848: L1 124.86 mm, L2 125.54 mm, L3 46.57 mm, L 0.29696 m, relative leg length
+  0.2117 m/kg^(1/3), worst round difference 4.25%, no retries.
+- Table: results/segment_lengths.csv (lengths in m). Overlays: results/landmark_review/.
+- Checker notes for the write-up:
+  - LCAT femur and tibia look 10-15% short for a 2.76 kg adult. The checker saw no open
+    growth plates; the round 1 builder thought the animal was juvenile. Unresolved.
+  - The two rounds define the LCAT ankle and mt4 slightly differently (talar body vs joint
+    surface; metatarsal head centre vs distal surface).
+  - The .mrk.json files declare LPS but hold scan-index mm (column, row, slice times
+    voxel). This is fine for lengths, not for anatomical orientation.
+- BLOCKED (see results/landmark_review/blocked.md): HGG_1353 (only the "upper" stack is on
+  disk, tibiae cut at the last slice), MMUR_7019 (22 mm partial slab, no limb), LTAR_1902
+  (contrast-stained, bone not separable). Other scans are needed from the user.
+- Review stop: the user reviews the overlay images before M3 starts.
 - Method change, user decision 2026-12-13: the user will not place landmarks by hand in
   3D Slicer. Builder subagents place them from CT projections (SPEC v3, sections 3b, 3c,
   6 M2, 7); the user reviews overlay images at a review stop after M2.
@@ -50,3 +71,5 @@
 - M2 tools: lm_tool.py has one subcommand beyond the prompt, tomm, which converts a position read from a rotated view back to fixed mm.
 - M2 tools: load_landmarks accepts a file with no coordinateUnits key as mm (older Slicer versions omit it) and rejects any other value.
 - M2 tools: the overlay projects along the two shortest volume axes.
+- M2 GMOH_3185 retry 1: ankle re-placed blind from thin slabs at (35.8, 31.9, 207.9) mm; it was 1.80 mm from old r1 and 1.28 mm from old r2, so the r1 ankle was replaced (r2 untouched). L3 difference fell from 8.68% to 7.39%, still above 5%; original r1 file is kept in logs/m2_gmoh_retry1.log.
+- M2 GMOH_3185 retry 2 (last allowed): after retry 1 ankle and mt4 were tied at 1.28 / 1.27 mm between rounds, so the lower-confidence point (mt4) was redone. mt4 re-placed blind from cross-section slabs (all five metatarsals counted; hallux, then rays 2-5) at (47.6, 42.6, 234.2) mm; it was 0.10 mm from old r1 and 1.23 mm from old r2, so the r2 mt4 was replaced (r1 untouched). L3 difference fell from 7.39% to 3.62%; GMOH_3185 now ok. Original r2 file is kept in logs/m2_gmoh_retry2.log.

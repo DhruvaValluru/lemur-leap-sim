@@ -96,9 +96,9 @@ def cmd_overlay(args):
     p2 = load_landmarks(r2) if Path(r2).exists() else None
     if p1 is None and p2 is None:
         sys.exit(f"no landmark files found: {r1}, {r2}")
-    out = args.out_dir / f"{name}.png"
+    out = args.out_dir / (f"{name}.png" if args.leg_margin is None else f"{name}_leg.png")
     print(lm.render_overlay(args.scan, p1, p2, out, target_voxel_mm=args.voxel,
-                            threshold=args.threshold))
+                            threshold=args.threshold, leg_margin_mm=args.leg_margin))
 
 
 def main(argv=None):
@@ -165,6 +165,8 @@ def main(argv=None):
     p.add_argument("--landmarks-dir", type=Path, default=REPO / "data" / "landmarks")
     p.add_argument("--r1", type=Path, default=None)
     p.add_argument("--r2", type=Path, default=None)
+    p.add_argument("--leg-margin", type=float, default=None,
+                   help="mm; draw only the box around the points plus this margin, to NAME_leg.png")
     p.set_defaults(func=cmd_overlay)
 
     args = ap.parse_args(argv)

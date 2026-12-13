@@ -388,19 +388,34 @@ def render_mips(vol, eff_voxel_mm, origin_mm, out_prefix, rot_deg=0, rot_axis=No
     return paths
 
 
-def render_overlay(scan_dir, points_r1, points_r2, out_png, target_voxel_mm=0.3, threshold=None):
+def render_overlay(scan_dir, points_r1, points_r2, out_png, target_voxel_mm=0.3, threshold=None,
+                   leg_margin_mm=None):
     """One PNG: skeleton MIP from two angles at right angles (projections along
     the two shortest volume axes) with both rounds' points and segment lines.
-    Round 1 = red circles, round 2 = yellow crosses. Either round may be None."""
+    Round 1 = red circles, round 2 = yellow crosses. Either round may be None.
+
+    leg_margin_mm: when given, only the box around all the points plus this
+    margin (mm) is read, and all three projections of that box are drawn, so
+    bone outside the leg's box cannot hide the leg."""
     plt = _plt()
     scan_dir = Path(scan_dir)
-    vol, _, eff = load_downsampled(scan_dir, target_voxel_mm)
-    views = mip_views(vol, eff, (0.0, 0.0, 0.0), threshold=threshold)
-    order = np.argsort(vol.shape)[:2]  # the two shortest array axes
-    names = [n for n, (axis, _, _) in VIEWS.items() if axis in order]
     sets = [(_as_points(points_r1), "o", "red", " r1"), (_as_points(points_r2), "x", "yellow", " r2")]
+    if leg_margin_mm is None:
+        vol, _, eff = load_downsampled(scan_dir, target_voxel_mm)
+        views = mip_views(vol, eff, (0.0, 0.0, 0.0), threshold=threshold)
+        order = np.argsort(vol.shape)[:2]  # the two shortest array axes
+        names = [n for n, (axis, _, _) in VIEWS.items() if axis in order]
+    else:
+        allp = np.array([p for pts, _, _, _ in sets for p in pts.values()])
+        if allp.size == 0:
+            raise ValueError("leg_margin_mm needs at least one landmark point")
+        lo, hi = allp.min(axis=0) - leg_margin_mm, allp.max(axis=0) + leg_margin_mm
+        vol, origin, eff = crop_subvolume(scan_dir, (lo + hi) / 2, hi - lo, target_voxel_mm)
+        views = mip_views(vol, eff, origin, threshold=threshold)
+        names = list(VIEWS)
     sizes = [_figsize(views[n]["img"], max_in=12.0) for n in names]
-    fig, axes = plt.subplots(1, 2, figsize=(sum(s[0] for s in sizes), max(s[1] for s in sizes)),
+    fig, axes = plt.subplots(1, len(names),
+                             figsize=(sum(s[0] for s in sizes), max(s[1] for s in sizes)),
                              gridspec_kw={"width_ratios": [s[0] for s in sizes]})
     for ax, n in zip(axes, names):
         _draw_view(ax, views[n], eff, "", sets)
