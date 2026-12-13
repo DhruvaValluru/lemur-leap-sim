@@ -1,27 +1,214 @@
-# Lemur Leap Simulator
+# Lemur Leap Simulator: Build Spec v2
 
-## Goal
-Simulate takeoff speed, launch angle, and leap distance for 4 to 6
-primate species, using real bone lengths and real body mass.
+## 1. Question
+How much of the difference in leaping ability between primate
+species is explained by leg length and body mass alone?
 
-## Data (in data/)
-- Duke Lemur Center animal list and weight file (CSV)
-- Hindlimb and tail surface meshes from MorphoSource (data/meshes/)
-- Matched by DLC ID
+## 2. Species and specimens (fixed, all verified)
+Mass = median adult non-pregnant weight of that animal in the data.
 
-## Model
-Back leg as three linked segments (thigh, shin, foot) that extend
-during pushoff, then a projectile flight phase.
+| Taxon | Species             | Role               | DLC ID | Scan      | Media ID  | Voxel mm | Mass g |
+|-------|---------------------|--------------------|--------|-----------|-----------|----------|--------|
+| GMOH  | Galago moholi       | specialist leaper  | 3185   | Full Body | 000016940 | 0.05655  | 170    |
+| HGG   | Hapalemur griseus   | clinger and leaper | 1353   | Full Body | 000035407 | 0.09982  | 970    |
+| LCAT  | Lemur catta         | generalist         | 6848   | Full Body | 000020293 | 0.11020  | 2760   |
+| MMUR  | Microcebus murinus  | small leaper       | 7019   | Full Body | 000020937 | 0.03530  | 65     |
+| LTAR  | Loris tardigradus   | slow climber       | 1902   | Full Body | 000039783 | 0.06909  | 172    |
 
-## Milestones
-0. Data inventory: species with both a hindlimb scan and adult weight
-1. Data loader: match scan IDs to weights
-2. Bone measurement: within 5% of hand measurement on 3 bones
-3. Takeoff physics: tests pass, energy conserved within 1%
-4. Flight: matches projectile formula on a test case
-5. Species comparison vs published leap distances
-6. What-if tests (swap leg proportions) and tail rotation test
-7. Animation and write-up, runs with one command
+Scan DOI = https://doi.org/10.17602/M2/M + media ID without the
+leading zeros (example: M16940).
+Optional replicates, not downloaded yet: GMOH 3187, HGG 1337,
+LCAT 6862, MMUR 7021, LTAR 977. Ignore them unless present.
 
-## Assumptions
-(none yet)
+## 3. Data files (already in the repo, never download more)
+
+### 3a. Weights and animal records, in data/dlc/
+- DataRecord_3_DLC_Weight_File_05Feb2019.csv
+- DataRecord_2_DLC_Animal_List_05Feb2019.csv
+- README_for_DataRecord_2... and README_for_DataRecord_3... (.docx)
+  These define every column. Read them before writing the loader.
+Rules:
+- Read with encoding="latin-1". UTF-8 fails on this data.
+- Read dlc_id as text. IDs are 3 or 4 characters and some start
+  with 0 (example "0005"). Never convert to a number, never pad.
+- Lowercase all headers and convert to snake_case on load. The
+  loader must end up with exactly these names:
+  taxon, dlc_id, sex, dob, dod, age_at_death_y, weight_g,
+  weight_date, age_at_wt_y, age_category, preg_status
+- age_category values: IJ, young_adult, adult.
+- preg_status values: P, NP.
+- Adult mass of an animal = median weight_g over rows where
+  age_category == "adult" and preg_status != "P".
+- If the real headers do not map cleanly to the names above, stop
+  and report the real headers. Do not guess a mapping.
+
+### 3b. Scans, in data/scans/<TAXON>_<DLCID>/
+Folders: GMOH_3185, HGG_1353, LCAT_6848, MMUR_7019, LTAR_1902.
+Each contains:
+- "Media <id> - Full Body CTImageSeries Etc/" with the TIFF slices
+  (possibly inside one more subfolder).
+- media-manifest-*.csv with the scan metadata.
+- A usage agreement PDF.
+License CC BY-NC. Never commit anything under data/.
+Scan ID to database ID: "DLC 3185m" becomes "3185".
+The code never needs to load the TIFF stacks. They are for the
+user's landmarking in 3D Slicer only.
+Voxel size: read it from each media-manifest CSV and compare to
+the table in section 2. If they differ by more than 1%, stop and
+report both values.
+
+### 3c. Landmarks, in data/landmarks/ (user creates these)
+Placed in 3D Slicer with image spacing set to the voxel size, so
+coordinates are in mm. One file per animal per round:
+<TAXON>_<DLCID>_r1.mrk.json and <TAXON>_<DLCID>_r2.mrk.json
+Four points on the right leg, labeled exactly:
+- hip: center of the femoral head
+- knee: center of the knee joint
+- ankle: center of the ankle joint
+- mt4: far end of the fourth metatarsal
+Read positions from markups[0].controlPoints[i].label and
+.position. Check this against the first real file. If the layout
+differs, stop and report it.
+
+### 3d. Web access
+Allowed: public pages that need no login. Not allowed: logging in,
+registering, accepting agreements, or downloading scans.
+
+## 4. Repo layout and functions
+src/leapsim/data.py
+  load_weights(path) -> DataFrame
+  adult_mass_kg(df, dlc_id) -> float
+  species_mass_kg(df, taxon) -> float
+src/leapsim/measure.py
+  voxel_size_mm(scan_dir) -> float
+  load_landmarks(path) -> dict[label, xyz_mm]
+  segment_lengths_m(landmarks) -> (L1, L2, L3)
+src/leapsim/takeoff.py
+  pushoff_distance_m(L1, L2, L3, c) -> float
+  takeoff_speed(d, k, theta) -> float
+  calibrate_k(d_anchor, h_anchor) -> float
+  scaled_k(k_anchor, m, m_anchor) -> float
+src/leapsim/flight.py
+  leap_range_m(v, theta, dy=0.0) -> float
+  best_angle(d, k) -> (theta, range)
+src/leapsim/experiments.py   runs M5 and M6
+src/leapsim/animate.py       figures and animation
+src/leapsim/run_all.py       regenerates every result
+tests/test_<module>.py       one per module
+results/                     tables and figures (committed)
+Packages: numpy, scipy, pandas, matplotlib, pytest. pyproject.toml
+so "pip install -e ." works.
+
+## 5. Physics (SI units: m, kg, s, N, rad; g = 9.80665)
+Segments: L1 = hip to knee, L2 = knee to ankle, L3 = ankle to mt4.
+Leg length L = L1 + L2 + L3.
+
+Pushoff distance: d = L * (1 - c)
+  c = crouched hip-to-toe distance as a fraction of L.
+  c = 0.40 is the model's ONE assumed parameter. Label it
+  ASSUMPTION everywhere and sweep it from 0.30 to 0.50 in M6.
+
+Pushoff: constant force F = k * m * g along the launch direction.
+  Takeoff speed: v = sqrt(2 * g * d * (k - sin(theta)))
+  k = mean pushoff force in body weights.
+
+Calibration anchor (the only fitted value):
+  A 0.250 kg bushbaby jumping 2.25 m vertically (Hall-Craggs 1965,
+  as cited in Aerts 1998, Phil Trans R Soc B). For a vertical jump:
+  k_anchor = 1 + h / d, with h = 2.25 m and d = the GMOH value.
+  Known limit: the record is for Galago senegalensis and the scan
+  is Galago moholi. State this in the write-up.
+
+Two models, always reported side by side:
+  Model A (geometry only): every species uses k_anchor.
+  Model B (size scaling): k = k_anchor * (m / m_GMOH)^(-1/3),
+    because muscle force scales with area, m^(2/3).
+
+Flight (no drag): for takeoff speed v, angle theta, landing height
+change dy: solve projectile motion for horizontal range.
+Same height: R = v^2 * sin(2 * theta) / g.
+
+## 6. Milestones and pass rules
+
+M0 Project skeleton and data check
+- Create the package, pyproject.toml, and test files.
+- Write scripts/check_data.py listing which files from section 3
+  are present and which are missing, with TIFF counts per scan.
+- Pass: "pip install -e ." works, pytest runs, and the script
+  output is in the report.
+
+M1 Data loader
+- Pass, all from the February 2019 release:
+  - 2,270 unique dlc_id values and 27 taxa in the weight file.
+  - adult_mass_kg for 3185 = 0.170, 1353 = 0.970, 6848 = 2.760,
+    7019 = 0.065, 1902 = 0.172 (each within 1%).
+  - dlc_id "977" and "0005" both load as text and are found.
+  - Asking for 3123 raises a clear "not in data" error.
+  - voxel_size_mm matches section 2 within 1% for all five scans.
+
+M2 Bone lengths (needs data/landmarks/)
+- Pass, for the five animals:
+  - Round 1 and round 2 lengths agree within 3% for every segment.
+  - Each of L1, L2, L3 is between 5 mm and 250 mm.
+  - results/segment_lengths.csv has dlc_id, taxon, L1_m, L2_m,
+    L3_m, L_m, and relative leg length L / m^(1/3).
+- If any landmark file is missing, stop and list what is needed.
+
+M3 Takeoff
+- Pass:
+  - Hand check: d = 0.10, k = 10, theta = pi/2 gives
+    v = sqrt(2 * 9.80665 * 0.10 * 9) = 4.2015 m/s within 0.1%.
+  - Energy check: 0.5 * m * v^2 equals (F - m*g*sin(theta)) * d
+    within 1e-9 relative error.
+  - Calibration: Model A predicts a 2.25 m vertical rise for GMOH
+    within 0.1%.
+  - Model B gives LCAT a k of 12 or less (published peak takeoff
+    forces are 6 to 12 body weights, Demes et al. 1999). If not,
+    report it as a finding. Do not tune anything to force it.
+
+M4 Flight
+- Pass:
+  - v = 5, theta = pi/4, dy = 0 gives R = 2.5493 m within 0.1%.
+  - dy = -1 gives a longer range than dy = 0 for the same v, theta.
+  - best_angle is below 45 degrees and approaches 45 as k grows.
+
+M5 Species comparison
+- For each species and both models: takeoff speed, best angle,
+  maximum horizontal range, maximum vertical rise.
+- Search for a published maximum or typical leap distance for each
+  species. Record value, source, and URL. If none is found, write
+  "no published value found". Never estimate one.
+- Pass: results/species_comparison.csv exists, and the report
+  states which model ranks the species closer to the published
+  order, and where each model is clearly wrong.
+- Expected talking point: the model lets Loris tardigradus leap,
+  yet the animal does not. Say why a bones-only model misses this.
+
+M6 Experiments
+1. Swap: give LTAR the GMOH value of L / m^(1/3), keep LTAR mass.
+2. Sensitivity: sweep c from 0.30 to 0.50 in steps of 0.05 and
+   check whether the species ranking changes.
+3. Scatter: relative leg length vs predicted range, both models.
+- Pass: one figure and one plain sentence of meaning for each.
+
+M7 Animation and write-up
+- matplotlib animation of one leap per species.
+- README.md: question, data, method, results, limits, credits.
+- Pass: a fresh clone runs "pip install -e ." then
+  "python -m leapsim.run_all" and regenerates every result that
+  does not need the local data, and says clearly what does.
+
+## 7. Limits to state in the write-up
+- One animal per species.
+- Scans are cadavers. Bones only, no muscle data.
+- c = 0.40 is assumed, and k rests on one record from a related
+  species.
+- No drag, no branch movement, no arm swing or tail.
+
+## 8. Credits
+- Zehr SM et al. 2014. Scientific Data 1:140019. Data from Dryad,
+  doi:10.5061/dryad.fj974, February 2019 release.
+- Yapuncich GS et al. 2019. PLoS ONE 14(11):e0219411. Cite each
+  scan by its DOI.
+- Aerts P. 1998. Phil Trans R Soc B 353:1607-1620.
+- Demes B, Fleagle JG, Jungers WL. 1999. J Hum Evol 37:279-292.
