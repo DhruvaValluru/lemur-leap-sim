@@ -28,6 +28,7 @@ post-M7 guide a1 | EXTRA_ADDITIONS.md: run-everything guide, commands verified b
 M8 a1 | Python core: kinematics (IK leap frames), reference (force-limited LCAT, k parsed from published_leaps.csv), analyze (+CLI), simvideo GIF in run_all, SPEC M8 section; web app not built yet | tests 516/516 here, 0 skipped; 511 + 5 skipped on a fresh-clone copy | DONE for items 1-5, uncommitted
 M8 a2 | stdlib http.server app on 127.0.0.1 + web/ page (canvas draws Python frames), package data, README Simulator + guide section H, results/leap_simulator_table.csv in run_all | tests 578/578 here, 0 skipped; 573 + 5 skipped on a fresh-clone copy | DONE, uncommitted
 M8 a3 | fixes for the check findings: below-ground legs not drawable, shifted-column/UTF-16/decimal-comma/number parsing, 400 instead of 500, JSON server errors, request queue + close-up lane on the page, "not a maximum force" and "stick diagram" notes in every output | tests 641/641 here, 0 skipped | DONE, committed locally (not pushed)
+M8 a4 | second-check fixes: "upper-bound" wording scoped to the lab jumps only (code, GIF caption, README) + regression test; stick diagram, mp4/xlsx and source-sentence check left open for the user | tests 642/642 here, 0 skipped | DONE, committed locally (not pushed)
 
 ## Lessons
 (max 8, carried into every builder prompt)

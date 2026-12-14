@@ -148,4 +148,14 @@ def test_force_limit_is_not_presented_as_the_animals_maximum():
     assert reference.FORCE_NOT_MAX_NOTE in reference.FORCE_ASSUMPTION
     label = reference.MODEL_LABELS["force_limited"]
     assert "not a maximum" in label and "ASSUMPTION" in label
+
+
+def test_upper_bound_wording_is_scoped_to_the_lab_jumps():
+    """'upper-bound' must not read as a limit on the animal next to 'not the maximum force'."""
+    text = reference.FORCE_ASSUMPTION
+    assert "upper-bound style illustration for those lab jumps only" in text
+    assert "not a limit on what the animal can do" in text
+    assert "not a measurement" in text
+    assert "upper-bound style illustration of those lab jumps" not in text
+    assert text.index("upper-bound") < text.index("not a limit on what the animal can do")
     assert "stick diagram" in reference.DIAGRAM_NOTE and "not an anatomical crouch" in reference.DIAGRAM_NOTE

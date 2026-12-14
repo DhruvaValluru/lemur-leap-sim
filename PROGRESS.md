@@ -312,7 +312,9 @@
   - c is an ASSUMPTION (crouched hip-to-toe distance as a fraction of leg length).
   - Force-limited is an ASSUMPTION: a published VERTICAL PEAK force for RUNNING jumps (two
     species pooled) is used as the model's MEAN force along the take-off direction for a
-    STANDING leap; an upper-bound style illustration of those lab jumps, not a measurement.
+    STANDING leap; an upper-bound style illustration for those lab jumps only (a mean force
+    cannot be larger than the peak force), not a limit on what the animal can do and not a
+    measurement.
   - That force was seen in submaximal lab jumps; it is not the animal's maximum force, and
     real ring-tailed lemurs can leap farther. Label: "Force-limited (lab-jump force, not a
     maximum; ASSUMPTION)".
@@ -336,3 +338,28 @@
   - The sentence "Vertical peak forces do not exceed 3 times weight force" is recorded only
     in the committed results/published_leaps.csv. A person should open the source page
     named in that row once and confirm it; this has not been done.
+
+### M8 Simulator and upload UI: attempt 4 (second check)
+
+- Fixed: the force-limited assumption text said "upper-bound style illustration of those lab
+  jumps" right before "not the animal's maximum force", which could be read as a limit on
+  the animal. It now says "upper-bound style illustration for those lab jumps only (a mean
+  force cannot be larger than the peak force). It is not a limit on what the animal can do
+  and not a measurement." Changed in reference.py (FORCE_ASSUMPTION, so the page, the API
+  and the command line), the GIF caption and the README. New regression test in
+  tests/test_reference.py. SPEC.md was not edited (no user-ordered amendment); its M8 item 3
+  still says "Upper-bound style illustration", which the new text keeps and narrows.
+- results/leap_simulator.gif was rebuilt because its caption changed. No other file in
+  results/ and no landmark changed (checksums compared before and after run_all). No number
+  changed.
+- Looked at two frames of the rebuilt GIF: the close-up lane and the same-scale lane draw,
+  the caption fits. The page itself was still not viewed in a browser in this attempt.
+- Assumption labels are the list under attempt 3 above, with the one line reworded.
+- Still open, for the user (nothing in the code can close these):
+  - The drawing is a stick diagram, not a realistic lemur body. Wanted: a decision on a
+    filled body outline and/or a more anatomical crouch. No number depends on it.
+  - The video is a GIF only. No ffmpeg here, so no .mp4 has ever been written; no openpyxl
+    here, so no .xlsx upload has ever run. Both need a machine that already has them.
+  - The sentence "Vertical peak forces do not exceed 3 times weight force" (sets k = 3) has
+    not been re-checked against the source page in the M8 work; a person should open the URL
+    in that row of results/published_leaps.csv once and note the check here.

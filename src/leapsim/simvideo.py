@@ -88,7 +88,7 @@ def build_scene(c=takeoff.C_CROUCH, table=None, user_row=None, n_frames=N_FRAMES
         f"c = {c:.2f} is an ASSUMPTION. Force-limited uses k = {force['k']:g} body weights. ASSUMPTION: a published "
         "VERTICAL PEAK force",
         f"for RUNNING jumps ({pooled}) is used as the MEAN force of a STANDING leap:",
-        "an upper-bound style illustration of those lab jumps, not a measurement.",
+        "an upper-bound style illustration for those lab jumps only; not a limit on the animal, not a measurement.",
         reference.FORCE_NOT_MAX_NOTE,
         f"Models A and B use the bushbaby calibration (k = {ref['models']['A']['k']:.1f} for A), which is not "
         "believable.",

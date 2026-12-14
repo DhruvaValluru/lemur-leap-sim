@@ -12,9 +12,11 @@ What this is, plainly:
     rather than supplying a number.
   - ASSUMPTION (see FORCE_ASSUMPTION): a published VERTICAL PEAK force, measured in RUNNING
     jumps and pooled over two species, is used as the model's MEAN force along the take-off
-    direction for a STANDING leap. The result is an upper-bound style illustration of those
-    lab jumps, not a measurement. The published force was seen in submaximal lab jumps: it is
-    NOT the animal's maximum force, and real ring-tailed lemurs can leap farther.
+    direction for a STANDING leap. The result is an upper-bound style illustration for those
+    lab jumps only (a mean force cannot be larger than the peak force). It is not a limit on
+    what the animal can do and not a measurement. The published force was seen in submaximal
+    lab jumps: it is NOT the animal's maximum force, and real ring-tailed lemurs can leap
+    farther.
 
 No number is typed here: lengths and mass come from results/segment_lengths.csv, the force
 multiple and the published distance range from results/published_leaps.csv.
@@ -48,7 +50,9 @@ FORCE_NOT_MAX_NOTE = (
 FORCE_ASSUMPTION = (
     "ASSUMPTION: the published VERTICAL PEAK force for RUNNING jumps (two species pooled) is used "
     "as the model's MEAN force along the take-off direction for a STANDING leap. This is an "
-    "upper-bound style illustration of those lab jumps, not a measurement. " + FORCE_NOT_MAX_NOTE
+    "upper-bound style illustration for those lab jumps only (a mean force cannot be larger than "
+    "the peak force). It is not a limit on what the animal can do and not a measurement. "
+    + FORCE_NOT_MAX_NOTE
 )
 DIAGRAM_NOTE = (
     "The animal is a stick diagram, not a realistic lemur body; the folded leg during the push is a "

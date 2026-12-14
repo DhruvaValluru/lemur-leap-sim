@@ -428,7 +428,8 @@ Models A and B are far outside it.
   weight force". It is a VERTICAL PEAK force for RUNNING jumps, pooled over *Lemur catta*
   and *Eulemur fulvus* (n=3 each). The simulator uses it as the MEAN force along the
   take-off direction of a STANDING leap. Treat the result as an upper-bound style
-  illustration of those lab jumps.
+  illustration for those lab jumps only (a mean force cannot be larger than the peak
+  force). It is not a limit on what the animal can do.
 - That force was seen in submaximal lab jumps. It is NOT the animal's maximum force, and
   real ring-tailed lemurs can leap farther than the force-limited distance. The label on
   the page says "lab-jump force, not a maximum".
