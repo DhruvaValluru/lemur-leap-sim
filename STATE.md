@@ -24,6 +24,7 @@ post-M7 audit a2 | LTAR integrated (ok, no retry), overlay modes, 3-species rebu
 Audit 2026-12-13: wording corrected (no human check), scan inventory, hind-limb check, LTAR measured via slice rendering, results rebuilt for 3 species; 288+/288+; two independent checks
 final polish a1 | legend below ground line, README wording, Part A line | tests 288/288, 0 skipped | DONE
 post-M7 publish a1 | commit landmarks, Dryad CSVs (CC0), overlays, data/README; scans and manifests left out (MorphoSource agreement clause d) | tests 288/288 here, 283 + 5 skipped on a fresh clone | PARTIAL: manifest tests skip without the scan download
+post-M7 guide a1 | EXTRA_ADDITIONS.md: run-everything guide, commands verified by running (fresh clone for A, here for C-E) | tests 288/288 here, 283 + 5 skipped on a fresh clone | DONE
 
 ## Lessons
 (max 8, carried into every builder prompt)

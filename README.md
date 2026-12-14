@@ -378,6 +378,9 @@ pytest
 
 `run_all` prints one line per file it writes and ends with a summary.
 
+A step-by-step guide for a newcomer, including the scans and re-doing the landmarks, is in
+`EXTRA_ADDITIONS.md`.
+
 - Regenerated on any clone: `results/segment_lengths.csv`, from the committed
   `data/landmarks/` files and `data/dlc/` weight file. If those files are missing, the
   committed CSV is used and `run_all` says so.

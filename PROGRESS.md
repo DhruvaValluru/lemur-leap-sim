@@ -215,3 +215,10 @@
 - Assumption: the CC0 statement was taken from Dryad's API record for the dataset; the HTML page as fetched showed no licence name in its text.
 - Privacy check: no user name, email, home path or token in any committed data file; the manifests (not committed) carry no downloader identity either.
 - run_all wording: "Rebuilt from the committed data/landmarks/ and data/dlc/ files" and "Needs the CT scans"; two test assertions follow the new wording (same strength, one assertion added).
+
+## Newcomer guide (post-M7, 2026-12-14)
+- EXTRA_ADDITIONS.md added at the repo root: install and run with no downloads, getting the scans, check_data, the lm_tool.py landmark workflow, rebuilding, known limits, troubleshooting. README "How to run" points to it.
+- Verified by running: section A in a fresh clone (283 passed, 5 skipped; git status clean after run_all); every section C to E command here with the scans (288 passed). Example pictures went to results/landmark_review/work/guide/ (ignored).
+- Not run: MorphoSource sign-up and download, the Windows activation line, 3D Slicer, and save into data/landmarks/ (with or without --overwrite). Each is marked as such in the guide.
+- Assumption: the 3D Slicer section states only what the files contain (LPS declared, scan-index mm held) and says the alignment in Slicer is untested.
+- No result number, landmark, test or code changed.
