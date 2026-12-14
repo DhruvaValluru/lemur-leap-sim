@@ -3,7 +3,7 @@
 ## Now
 Milestone: done
 Attempt: -
-Last good commit: 6150ad6
+Last good commit: see git log
 Passed: M0-M7 (M2 and later for 3 of 5 animals)
 
 ## Attempts
@@ -23,15 +23,16 @@ post-M7 audit a1 | wording fix (no human check), scan inventory, published bone 
 post-M7 audit a2 | LTAR integrated (ok, no retry), overlay modes, 3-species rebuild, reports rewritten | tests 288/288, 0 skipped | DONE, uncommitted; awaiting independent check
 Audit 2026-12-13: wording corrected (no human check), scan inventory, hind-limb check, LTAR measured via slice rendering, results rebuilt for 3 species; 288+/288+; two independent checks
 final polish a1 | legend below ground line, README wording, Part A line | tests 288/288, 0 skipped | DONE
+post-M7 publish a1 | commit landmarks, Dryad CSVs (CC0), overlays, data/README; scans and manifests left out (MorphoSource agreement clause d) | tests 288/288 here, 283 + 5 skipped on a fresh clone | PARTIAL: manifest tests skip without the scan download
 
 ## Lessons
 (max 8, carried into every builder prompt)
 - Edit SPEC.md only when the prompt carries a user-ordered amendment; record assumptions in PROGRESS.md.
 - When a required input does not exist as specified, stop and report options; never guess.
-- Use .venv/bin/python for every command; data-dependent tests skip on a fresh clone but must run here, report the skipped count.
+- Use .venv/bin/python for every command; report the skipped count (a fresh clone skips only the 5 manifest voxel tests).
 - Only leapsim/landmarking.py reads TIFFs, always downsampled or cropped.
 - Never invent a coordinate; an unclear joint means BLOCKED for that animal.
-- Never invent a measurement or citation: blocked animals get empty rows; a number needs a page you opened.
+- Never invent a measurement, citation or licence statement: blocked animals get empty rows; a number or licence needs a page or file you opened.
 - Counts and captions come from the data table, never hard-coded.
 - A statement in the write-up must trace to a file in results/; never move a landmark to improve agreement.
 

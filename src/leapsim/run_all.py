@@ -1,8 +1,8 @@
 """Regenerate every result (SPEC M7). Run with: python -m leapsim.run_all
 
-Everything is rebuilt from the committed results/segment_lengths.csv, which is the only
-result that needs the local (not redistributed) data. It is rebuilt only when that data is
-present. No TIFFs are read and no network is used.
+results/segment_lengths.csv is rebuilt from the committed data/landmarks/ and data/dlc/ files
+(the committed CSV is used if they are missing); everything else is rebuilt from that table.
+No TIFFs are read and no network is used.
 """
 
 import sys
@@ -30,7 +30,8 @@ SKIPPED_LINE = (
     "data/dlc/ (DLC weight files) and data/landmarks/ (landmark files)"
 )
 OVERLAY_NOTE = (
-    "results/landmark_review/ overlays (need the CT scans in data/scans/, CC BY-NC, not redistributed)"
+    "results/landmark_review/ overlays (need the CT scans in data/scans/, which are not in the "
+    "repository: MorphoSource usage agreement, see README 'Getting the CT scans')"
 )
 
 
@@ -106,8 +107,8 @@ def run(out_dir=None, data_dir=None):
     print("Summary")
     print("Regenerated without local data: " + ", ".join(f"results/{n}" for n in written))
     if rebuilt:
-        print(f"Needs local data (rebuilt here from data/): results/{SEGMENT_CSV}")
-        print("Needs local data (not regenerated here): " + OVERLAY_NOTE)
+        print(f"Rebuilt from the committed data/landmarks/ and data/dlc/ files: results/{SEGMENT_CSV}")
+        print("Needs the CT scans (not regenerated here): " + OVERLAY_NOTE)
     else:
         print(f"Needs local data (not regenerated here): results/{SEGMENT_CSV}; " + OVERLAY_NOTE)
     print("Written by hand, not regenerated: results/species_comparison.md, results/experiments.md, "

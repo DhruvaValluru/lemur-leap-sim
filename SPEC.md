@@ -49,7 +49,7 @@ Each contains:
   (possibly inside one more subfolder).
 - media-manifest-*.csv with the scan metadata.
 - A usage agreement PDF.
-License CC BY-NC. Never commit anything under data/.
+Terms and what is committed (user-ordered amendment, 2026-12-13): the manifests give no licence name; they say copyright "InC", MorphoSource Standard usage agreement, commercial use not permitted (earlier text here said "CC BY-NC"; no downloaded file says that). The agreement forbids re-depositing downloaded Content in another public repository, so nothing under data/scans/ is committed (TIFF stacks, manifests, agreement PDF). Committed under data/: data/README.md, data/landmarks/*.mrk.json (our own work) and the two DLC CSVs in data/dlc/ (Dryad, CC0 1.0).
 Scan ID to database ID: "DLC 3185m" becomes "3185".
 The landmarking tools load the TIFF stacks DOWNSAMPLED only (every
 Nth slice and every Nth pixel; effective voxel about 0.3 mm for HGG

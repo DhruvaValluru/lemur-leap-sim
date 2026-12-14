@@ -21,8 +21,11 @@ published values.
 
 ## Data
 
-None of the data files are in this repository. The scans are licensed CC BY-NC and are
-not redistributed. Everything under `data/` stays on the local machine.
+The weight files and the landmark files are in this repository, so every number can be
+rebuilt from a clone. The CT scans are not: the MorphoSource usage agreement that comes
+with them forbids re-depositing the downloaded files in another public repository.
+`data/README.md` lists every file, its source, its terms and how to cite it. "How to run"
+below says how to get the scans.
 
 **Weights.** Duke Lemur Center (DLC) weight records from Zehr et al. 2014, Dryad
 doi:10.5061/dryad.fj974, February 2019 release: 82,609 weights, 2,270 animals, 27 taxa.
@@ -84,8 +87,8 @@ For LTAR the placement used slices of a stained scan, not projections.
 - LCAT passed with no retries (largest difference 4.25%).
 - LTAR passed with no retries (largest difference 4.65%, on L3).
 
-The overlay images produced for review are written locally in `results/landmark_review/`
-and are not in the repository.
+The overlay images produced for review are in `results/landmark_review/`
+(source and citation for each in `results/landmark_review/README.md`).
 
 ### Physics
 
@@ -355,9 +358,13 @@ A bones-only model misses the reason a loris does not leap because it knows noth
   - Sellers WI. 1996. A biomechanical investigation into the absence of leaping in the
     locomotor repertoire of the slender loris (*Loris tardigradus*). Folia Primatol
     67:1-14. doi:10.1159/000157202. https://europepmc.org/article/MED/8990515
-- Licences: the CT scans are CC BY-NC and are not redistributed here. The DLC weight data
-  are used under the terms of the Dryad record and are not redistributed here. This
-  repository has no licence file of its own.
+- Terms: the CT scans were provided by the Duke Lemur Center, Duke University, and
+  downloaded from MorphoSource under the MorphoSource Standard Usage Agreement (commercial
+  use prohibited, no re-deposit in another public repository). They are not redistributed
+  here. The overlay figures and landmark coordinates are derived from them and carry the
+  same acknowledgement; do not use them commercially. The DLC weight data are CC0 1.0
+  (Dryad record for doi:10.5061/dryad.fj974) and are included in `data/dlc/`. This
+  repository has no licence file of its own. Details: `data/README.md`.
 
 ## How to run
 
@@ -371,15 +378,41 @@ pytest
 
 `run_all` prints one line per file it writes and ends with a summary.
 
-- Regenerated on any clone, with no local data: `results/species_comparison.csv`,
+- Regenerated on any clone: `results/segment_lengths.csv`, from the committed
+  `data/landmarks/` files and `data/dlc/` weight file. If those files are missing, the
+  committed CSV is used and `run_all` says so.
+- Also regenerated on any clone: `results/species_comparison.csv`,
   `results/published_leaps.csv`, the three experiment tables and figures
   (`results/exp1_swap`, `exp2_sensitivity`, `exp3_scatter`, `.csv` and `.png`),
-  `results/leaps.gif` and `results/leaps.png`. All of these are built from the committed
+  `results/leaps.gif` and `results/leaps.png`. All of these are built from
   `results/segment_lengths.csv`.
-- Needs local data: `results/segment_lengths.csv` itself. It is rebuilt only if
-  `data/dlc/` (the DLC weight files) and `data/landmarks/` (the landmark files) are
-  present. Otherwise the committed file is used and `run_all` says so.
-- Needs the CT scans in `data/scans/`: the landmark overlay images in
-  `results/landmark_review/`. `run_all` never reads the scans.
-- Tests that need local data are skipped on a clone without it.
+- Needs the CT scans in `data/scans/`: only placing landmarks again and re-rendering the
+  overlay images in `results/landmark_review/` (`scripts/lm_tool.py`). `run_all` never
+  reads the scans. Everything else runs without them.
+- On a clone without the scans, 5 tests are skipped: the ones that read the voxel size
+  from each scan's `media-manifest-*.csv`, which arrives with the scan download.
 - No step uses the network.
+
+### Getting the CT scans
+
+The scans are open-access media on MorphoSource, but a download needs a free MorphoSource
+account and acceptance of the usage agreement for each file. Download each "Full Body
+[CTImageSeries] [Etc]" media file (a zipped TIFF stack), and unpack it so that the layout
+is as below. Put the `media-manifest-*.csv` that comes with the download next to the
+stack folder (exactly one manifest CSV per scan folder).
+
+```
+data/scans/<folder>/media-manifest-<something>.csv
+data/scans/<folder>/Media <media ID> - Full Body CTImageSeries Etc/<slices>.tif
+```
+
+| Folder | Specimen | Media ID | DOI | TIFF slices | Size (GB) |
+|--------|----------|----------|-----|-------------|-----------|
+| `GMOH_3185` | dlc:3185m, *Galago moholi* | 000016940 | https://doi.org/10.17602/M2/M16940 | 4967 | 11.7 |
+| `HGG_1353` | dlc:1353f, *Hapalemur griseus* | 000035407 | https://doi.org/10.17602/M2/M35407 | 1997 | 3.9 |
+| `LCAT_6848` | dlc:6848m, *Lemur catta* | 000020293 | https://doi.org/10.17602/M2/M20293 | 2680 | 3.7 |
+| `LTAR_1902` | dlc:1902f, *Loris tardigradus* | 000039783 | https://doi.org/10.17602/M2/M39783 | 1941 | 0.9 |
+| `MMUR_7019` | dlc:7019m, *Microcebus murinus* | 000020937 | https://doi.org/10.17602/M2/M20937 | 633 | 0.7 |
+
+Slice counts and sizes are those of the files used here (about 20.9 GB unpacked in all).
+HGG and MMUR are partial scans and were not measured (see Data above).

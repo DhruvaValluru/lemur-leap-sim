@@ -42,7 +42,7 @@ def test_run_without_local_data(tmp_path, capsys, no_network):
     assert "data/dlc/" in text and "data/landmarks/" in text
     assert "Regenerated without local data:" in text
     assert "Needs local data (not regenerated here): results/segment_lengths.csv" in text
-    assert "data/scans/" in text and "CC BY-NC" in text
+    assert "data/scans/" in text and "MorphoSource usage agreement" in text
 
 
 def test_regenerated_csvs_match_committed(tmp_path, capsys):
@@ -60,7 +60,7 @@ def test_local_data_present_false_for_missing_or_partial(tmp_path):
     assert run_all.local_data_present(tmp_path) is False  # no DLC CSVs
 
 
-@pytest.mark.skipif(not HAVE_DATA, reason="needs local data/dlc and data/landmarks")
+@pytest.mark.skipif(not HAVE_DATA, reason="needs the committed data/dlc and data/landmarks files")
 def test_rebuild_segment_table_identical_to_committed(tmp_path, capsys, no_network):
     out = tmp_path / "results"
     assert run_all.run(out_dir=out, data_dir=DATA) == 0
@@ -68,6 +68,7 @@ def test_rebuild_segment_table_identical_to_committed(tmp_path, capsys, no_netwo
     assert "SKIPPED" not in text
     assert f"wrote {out / 'segment_lengths.csv'}" in text
     assert (out / "segment_lengths.csv").read_bytes() == (REPO / "results" / "segment_lengths.csv").read_bytes()
-    assert "Needs local data (rebuilt here from data/): results/segment_lengths.csv" in text
+    assert "Rebuilt from the committed data/landmarks/ and data/dlc/ files: results/segment_lengths.csv" in text
+    assert "Needs the CT scans (not regenerated here): results/landmark_review/" in text
     pd.testing.assert_frame_equal(
         pd.read_csv(out / "species_comparison.csv"), pd.read_csv(REPO / "results" / "species_comparison.csv"))

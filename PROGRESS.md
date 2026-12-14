@@ -196,10 +196,22 @@
 
 ## Open items for the user
 - (a) HGG_1353 and MMUR_7019: the published media are partial scans. They need different scans before they can be measured.
-- (b) The six overlay PNGs in results/landmark_review/ (GMOH, LCAT, LTAR; whole and leg) are on disk, gitignored and not committed (derived from CC BY-NC scans).
+- (b) The six overlay PNGs in results/landmark_review/ are now committed with a citation README (publish entry below). The MorphoSource agreement, clause (f), asks that derivatives used publicly be archived on MorphoSource within one year; not done, needs the user's account.
 - (c) LCAT L1 and L2 are below the published minimum bone lengths. About 8 mm of the 20 mm femur gap is the joint-centre definition; the rest (smaller animal or low voxel scale) is unresolved.
 - (d) No human has checked any landmark. A human review of the overlays is still outstanding, most of all for LTAR's ankle and mt4 (L3 rounds differ by 4.65%).
 - (e) LTAR's separate AI image check is done (pass with caveats; landmark_checks.md Part E). Its L3 margin is thin (4.65% against 5%) and round 2's mt4 was deliberately not re-placed.
 - (f) The loris bone-length comparison rests on one 1867 specimen read from a database; the original paper was not opened.
-- (g) The repo has no licence file and the Dryad data licence was not verified.
+- (g) The repo has no licence file. The Dryad data licence is now verified as CC0 1.0 (Dryad API record).
 - (h) The audit changes are committed locally and not pushed; a last check comes first.
+- (i) The media-manifest CSVs are not committed, so the 5 voxel-size tests skip on a fresh clone. Options: get written permission from the Duke Lemur Center; or decide the manifests are public metadata and commit them; or add a hand-written table of the public facts (media ID, DOI, voxel size) and test against that.
+- (j) SPEC, README and run_all used to call the scans "CC BY-NC". No downloaded file says that; the wording now quotes the manifests and the usage agreement.
+
+## Publish for fresh-clone runs (post-M7, 2026-12-13, user-ordered SPEC 3b amendment)
+- Measured: data/ 20 GB; TIFFs 12,218 files, 20.9 GB (GMOH 4967 / 11.68 GB, HGG 1997 / 3.89, LCAT 2680 / 3.73, LTAR 1941 / 0.93, MMUR 633 / 0.70); largest TIFF 2.5 MB; largest other file the weight CSV, 12.1 MB. GitHub repo is PUBLIC.
+- Committed: data/landmarks/*.mrk.json (6), the two DLC CSVs (Dryad, CC0 1.0), data/README.md, the six overlay PNGs and results/landmark_review/README.md.
+- Not committed: everything under data/scans/ (TIFFs, manifest CSV and XLSX, agreement PDF) and the two Dryad README .docx files (not on the list to commit).
+- Assumption: the manifest CSVs count as "Content downloaded from MorphoSource" under clause (d) of the usage agreement, so they were left out. This is the cautious reading; the user can overrule it.
+- Assumption: the overlay PNGs are 2D figures derived from the scans, which the agreement allows in public with acknowledgement and citation; these are given in results/landmark_review/README.md, not drawn on the images.
+- Assumption: the CC0 statement was taken from Dryad's API record for the dataset; the HTML page as fetched showed no licence name in its text.
+- Privacy check: no user name, email, home path or token in any committed data file; the manifests (not committed) carry no downloader identity either.
+- run_all wording: "Rebuilt from the committed data/landmarks/ and data/dlc/ files" and "Needs the CT scans"; two test assertions follow the new wording (same strength, one assertion added).

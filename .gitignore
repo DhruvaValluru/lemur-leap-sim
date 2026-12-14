@@ -1,7 +1,11 @@
 
-# Downloaded data stays local
-data/*
-!data/.gitkeep
+# Committed under data/: data/README.md, data/landmarks/*.mrk.json (our own work) and the
+# two Dryad DLC CSVs (CC0). Everything downloaded from MorphoSource stays local: the usage
+# agreement shipped with the scans forbids re-depositing downloaded Content in another
+# public repository (TIFF stacks, manifests, the agreement PDF).
+data/scans/
+data/meshes/
+data/dlc/*.docx
 
 # Test logs stay local
 logs/*
@@ -18,6 +22,3 @@ results/landmark_review/work/
 
 # Fresh-clone test area (M7)
 .freshclone/
-
-# Scan-derived overlay images stay local (CC BY-NC scans; not committed)
-results/landmark_review/*.png

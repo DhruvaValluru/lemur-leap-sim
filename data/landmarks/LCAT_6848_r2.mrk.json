@@ -1,0 +1,120 @@
+{
+  "@schema": "https://raw.githubusercontent.com/slicer/slicer/master/Modules/Loadable/Markups/Resources/Schema/markups-schema-v1.0.3.json#",
+  "markups": [
+    {
+      "type": "Fiducial",
+      "coordinateSystem": "LPS",
+      "coordinateUnits": "mm",
+      "locked": false,
+      "fixedNumberOfControlPoints": false,
+      "labelFormat": "%N-%d",
+      "description": "placed_by=AI model from CT projections; round=2; side=unknown; date=2026-12-13; scan=LCAT_6848; voxel_mm=0.110195688903332",
+      "controlPoints": [
+        {
+          "id": "1",
+          "label": "hip",
+          "description": "placed_by=AI model from CT projections; round=2; side=unknown; date=2026-12-13; scan=LCAT_6848; voxel_mm=0.110195688903332",
+          "associatedNodeID": "",
+          "position": [
+            170.53,
+            36.7,
+            37.08
+          ],
+          "orientation": [
+            -1.0,
+            -0.0,
+            -0.0,
+            -0.0,
+            -1.0,
+            -0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "selected": true,
+          "locked": false,
+          "visibility": true,
+          "positionStatus": "defined"
+        },
+        {
+          "id": "2",
+          "label": "knee",
+          "description": "placed_by=AI model from CT projections; round=2; side=unknown; date=2026-12-13; scan=LCAT_6848; voxel_mm=0.110195688903332",
+          "associatedNodeID": "",
+          "position": [
+            221.8,
+            55.92,
+            149.97
+          ],
+          "orientation": [
+            -1.0,
+            -0.0,
+            -0.0,
+            -0.0,
+            -1.0,
+            -0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "selected": true,
+          "locked": false,
+          "visibility": true,
+          "positionStatus": "defined"
+        },
+        {
+          "id": "3",
+          "label": "ankle",
+          "description": "placed_by=AI model from CT projections; round=2; side=unknown; date=2026-12-13; scan=LCAT_6848; voxel_mm=0.110195688903332",
+          "associatedNodeID": "",
+          "position": [
+            334.31,
+            35.56,
+            101.34
+          ],
+          "orientation": [
+            -1.0,
+            -0.0,
+            -0.0,
+            -0.0,
+            -1.0,
+            -0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "selected": true,
+          "locked": false,
+          "visibility": true,
+          "positionStatus": "defined"
+        },
+        {
+          "id": "4",
+          "label": "mt4",
+          "description": "placed_by=AI model from CT projections; round=2; side=unknown; date=2026-12-13; scan=LCAT_6848; voxel_mm=0.110195688903332",
+          "associatedNodeID": "",
+          "position": [
+            353.13,
+            26.21,
+            144.0
+          ],
+          "orientation": [
+            -1.0,
+            -0.0,
+            -0.0,
+            -0.0,
+            -1.0,
+            -0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "selected": true,
+          "locked": false,
+          "visibility": true,
+          "positionStatus": "defined"
+        }
+      ]
+    }
+  ]
+}
