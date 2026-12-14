@@ -241,6 +241,70 @@ M7 Animation and write-up
   "python -m leapsim.run_all" and regenerates every result that
   does not need the local data, and says clearly what does.
 
+M8 Simulator and upload UI (user-ordered amendment, 2026-12-14; additive, nothing above changes)
+User request: a video simulator that shows a realistic lemur leaping
+beside the model's predictions, and a UI where a file of leg lengths
+and body weights can be uploaded and analysed.
+1. One source of truth. All physics stays in leapsim.takeoff and
+   leapsim.flight. Nothing is re-implemented elsewhere; the browser
+   only draws frames that the Python side computed.
+2. src/leapsim/kinematics.py: one leap (L1, L2, L3, mass, c, k,
+   theta) as a time series of 2D points: toe (mt4), ankle, knee, hip,
+   plus a trunk, head, arm and tail attached at the hip.
+   Push-off: toe fixed on the ground; hip moves along the take-off
+   direction from c*L to L with constant acceleration, so its speed
+   at full extension is takeoff_speed(d, k, theta). Flight: the hip
+   follows the drag-free path that lands at leap_range_m. Leg joints
+   by inverse kinematics; every segment keeps its length in every
+   frame. Range is hip at landing minus hip at take-off (same height).
+   Body shape and leg-fold rule are named constants, fixed multiples
+   of L, labelled ILLUSTRATION ONLY; they change no number.
+3. src/leapsim/reference.py: the reference leap. ONE measured animal,
+   LCAT_6848 (Lemur catta) from results/segment_lengths.csv; not a
+   population average; the only true lemur measured. "Realistic"
+   means force-limited: k is read from the notes column of the LCAT
+   row of results/published_leaps.csv ("Vertical peak forces do not
+   exceed 3 times weight force"). ASSUMPTION, to be shown wherever the
+   number is shown: a published VERTICAL PEAK force for RUNNING jumps,
+   pooled over two species, is used as the model's MEAN force along
+   the take-off direction for a STANDING leap. Upper-bound style
+   illustration, not a measurement. The distance is reported beside
+   the published lab range from the same row. If the sentence is
+   missing the code raises; no force value is ever typed in.
+4. src/leapsim/analyze.py: analyze_table(df, c=C_CROUCH) for user
+   rows. Columns (case-insensitive, trimmed): name (text, optional),
+   mass_kg (required, 0.01-100), and either L1_mm, L2_mm, L3_mm (each
+   5-250) or leg_length_mm (split with the reference lemur's
+   proportions and flagged "segments assumed"). Per row: L, relative
+   leg length, d, and for Model A, Model B and force-limited: k, best
+   angle, take-off speed, range, rise; plus the reference lemur.
+   ValidationError names the row and column. At most 200 rows. CSV
+   always; .xlsx only if openpyxl is already installed.
+   CLI: python -m leapsim.analyze input.csv --out out_dir
+5. src/leapsim/simvideo.py: the articulated comparison video
+   (reference lemur force-limited leap beside Models A and B for the
+   same animal, optionally a user row), one clock, ground line,
+   distance axis from the take-off hip position, legend, caption with
+   the assumptions. results/leap_simulator.gif always;
+   results/leap_simulator.mp4 only if ffmpeg is already on the
+   machine (never installed). run_all regenerates the GIF.
+6. src/leapsim/app.py and src/leapsim/web/: local page served by the
+   Python standard library on 127.0.0.1 only (python -m leapsim.app).
+   No new dependencies, nothing loaded from the internet. Reference
+   comparison on load, CSV upload or manual entry, crouch slider
+   0.30-0.50, results table, per-row animation, range bar chart,
+   results download, visible warnings. Endpoints: GET /, GET
+   /static/*, GET /api/reference, POST /api/analyze, GET
+   /api/template. Body limit 2 MB, no path traversal, user text shown
+   as text only, uploads never written to disk, JSON errors only.
+- Pass: full pytest passes here with 0 skipped and on a fresh clone
+  with only the scan-manifest tests skipped; python -m leapsim.app
+  serves the page and POSTing the template returns the committed
+  numbers for the three measured animals; the video regenerates; no
+  existing result CSV or landmark changes; every number shown traces
+  to a committed file or a function output; every assumption is
+  labelled on screen.
+
 ## 7. Limits to state in the write-up
 - One animal per species.
 - Scans are cadavers. Bones only, no muscle data.

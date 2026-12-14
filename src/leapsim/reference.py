@@ -1,0 +1,193 @@
+"""The reference leap used by the simulator (SPEC M8): one measured ring-tailed lemur.
+
+What this is, plainly:
+  - ONE animal, LCAT_6848 (Lemur catta), read from results/segment_lengths.csv. It is not a
+    population average. It is the only true lemur (family Lemuridae) with a measured leg in
+    this project; the other measured animals are a bushbaby and a loris.
+  - "Realistic" means FORCE-LIMITED: the same push-off model as everywhere else, but with the
+    force multiple k taken from a published sentence instead of from the bushbaby calibration.
+  - The sentence is in the notes column of results/published_leaps.csv (LCAT row):
+    "Vertical peak forces do not exceed 3 times weight force". It is free text, so the number
+    is read with a regular expression; if the sentence is not there this module raises
+    rather than supplying a number.
+  - ASSUMPTION (see FORCE_ASSUMPTION): a published VERTICAL PEAK force, measured in RUNNING
+    jumps and pooled over two species, is used as the model's MEAN force along the take-off
+    direction for a STANDING leap. The result is an upper-bound style illustration of those
+    lab jumps, not a measurement. The published force was seen in submaximal lab jumps: it is
+    NOT the animal's maximum force, and real ring-tailed lemurs can leap farther.
+
+No number is typed here: lengths and mass come from results/segment_lengths.csv, the force
+multiple and the published distance range from results/published_leaps.csv.
+Units: m, kg, s, rad (degrees where the name ends in _deg).
+"""
+
+import math
+import re
+
+from leapsim import experiments, flight, kinematics, measure, takeoff
+
+REFERENCE_TAXON = "LCAT"
+PUBLISHED_CSV = experiments.RESULTS_DIR / "published_leaps.csv"
+FORCE_PATTERN = r"do not exceed (\d+(?:\.\d+)?) times weight force"
+RANGE_PATTERN = r"^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$"
+FORCE_LIMITED = "force_limited"
+MODEL_KEYS = ("A", "B", FORCE_LIMITED)
+MODEL_LABELS = {
+    "A": "Model A (same force for all, bushbaby calibration)",
+    "B": "Model B (bushbaby force scaled by mass)",
+    FORCE_LIMITED: "Force-limited (lab-jump force, not a maximum; ASSUMPTION)",
+}
+ONE_ANIMAL_NOTE = (
+    "The reference lemur is ONE measured animal, not a population average, and it is the only "
+    "true lemur measured in this project."
+)
+FORCE_NOT_MAX_NOTE = (
+    "That force was seen in submaximal lab jumps; it is not the animal's maximum force, and real "
+    "ring-tailed lemurs can leap farther than this."
+)
+FORCE_ASSUMPTION = (
+    "ASSUMPTION: the published VERTICAL PEAK force for RUNNING jumps (two species pooled) is used "
+    "as the model's MEAN force along the take-off direction for a STANDING leap. This is an "
+    "upper-bound style illustration of those lab jumps, not a measurement. " + FORCE_NOT_MAX_NOTE
+)
+DIAGRAM_NOTE = (
+    "The animal is a stick diagram, not a realistic lemur body; the folded leg during the push is a "
+    "diagram of the model, not an anatomical crouch."
+)
+
+
+def _published_row(path=None):
+    """The reference taxon's row of the committed published_leaps.csv as a dict of text."""
+    import pandas as pd
+
+    path = PUBLISHED_CSV if path is None else path
+    df = pd.read_csv(path, dtype=str, keep_default_na=False)
+    rows = df[df["taxon"] == REFERENCE_TAXON]
+    if len(rows) != 1:
+        raise ValueError(f"{path}: expected exactly one {REFERENCE_TAXON} row, found {len(rows)}")
+    return {k: str(v) for k, v in rows.iloc[0].to_dict().items()}
+
+
+def published_force_limit(path=None):
+    """Force limit in body weights read from the committed published_leaps.csv.
+
+    Returns {"k", "quote", "source", "url", "refers_to", "file", "column"}. k is parsed from
+    free text in the notes column. Raises ValueError if the sentence is missing.
+    """
+    row = _published_row(path)
+    m = re.search(FORCE_PATTERN, row["notes"])
+    if not m:
+        raise ValueError(
+            f"published_leaps.csv has no force sentence matching {FORCE_PATTERN!r} for {REFERENCE_TAXON}; "
+            "no force value is invented")
+    start = row["notes"].find("Vertical peak forces")
+    quote = row["notes"][start:] if start >= 0 else m.group(0)
+    return dict(k=float(m.group(1)), quote=quote, source=row["source"], url=row["url"],
+                refers_to=row["refers_to"], file="results/published_leaps.csv", column="notes")
+
+
+def published_range_m(path=None):
+    """Published lab jump distances for the reference species, from the same CSV row.
+
+    Returns {"min_m", "max_m", "kind", "quote", "refers_to", "source", "url", "file"}.
+    Raises ValueError if the value column is not 'a-b' in metres.
+    """
+    row = _published_row(path)
+    m = re.match(RANGE_PATTERN, row["value"].strip())
+    if not m or row["units"].strip() != "m":
+        raise ValueError(f"published_leaps.csv value {row['value']!r} {row['units']!r} is not a range in m")
+    return dict(min_m=float(m.group(1)), max_m=float(m.group(2)), kind=row["kind"], quote=row["quote"],
+                refers_to=row["refers_to"], source=row["source"], url=row["url"],
+                file="results/published_leaps.csv")
+
+
+def reference_animal(table=None):
+    """The measured reference animal from the segment table (lengths in m, mass in kg)."""
+    table = measure.load_segment_table() if table is None else table
+    seg = experiments._measured(table)
+    if REFERENCE_TAXON not in seg.index:
+        raise ValueError(f"reference animal {REFERENCE_TAXON} has no measured leg in the segment table")
+    r = seg.loc[REFERENCE_TAXON]
+    L1, L2, L3 = float(r["L1_m"]), float(r["L2_m"]), float(r["L3_m"])
+    L, mass = L1 + L2 + L3, float(r["mass_kg"])
+    return dict(
+        name=f"{REFERENCE_TAXON}_{r['dlc_id']}", taxon=REFERENCE_TAXON, dlc_id=str(r["dlc_id"]),
+        species=experiments.SPECIES[REFERENCE_TAXON][0], common_name="ring-tailed lemur",
+        L1_m=L1, L2_m=L2, L3_m=L3, L_m=L, mass_kg=mass,
+        rel_leg_length=L / mass ** (1.0 / 3.0), n_animals=1, file="results/segment_lengths.csv",
+        note=ONE_ANIMAL_NOTE,
+    )
+
+
+def segment_proportions(table=None):
+    """(L1/L, L2/L, L3/L) of the reference animal; used to split a total leg length."""
+    a = reference_animal(table)
+    return a["L1_m"] / a["L_m"], a["L2_m"] / a["L_m"], a["L3_m"] / a["L_m"]
+
+
+def anchor(c=takeoff.C_CROUCH, table=None):
+    """(k_anchor, m_anchor) for Models A and B at this c, from the committed bushbaby row."""
+    table = measure.load_segment_table() if table is None else table
+    seg = experiments._measured(table)
+    return float(experiments._k_anchor(seg, c)), float(seg.loc[experiments.ANCHOR_TAXON, "mass_kg"])
+
+
+def solve_models(L1, L2, L3, mass_kg, c=takeoff.C_CROUCH, table=None):
+    """Model A, Model B and the force-limited case for one animal. Returns {key: dict}.
+
+    Each dict has experiments.MODEL_COLUMNS (d_m, k, best_angle_deg, takeoff_speed_ms,
+    max_range_m, vertical_takeoff_speed_ms, max_vertical_rise_m) plus best_angle_rad,
+    pushoff_time_s, flight_time_s, apex_rise_m and label. All physics is in takeoff/flight.
+    """
+    k_anchor, m_anchor = anchor(c, table)
+    k_limit = published_force_limit()["k"]
+    L = L1 + L2 + L3
+    out = {}
+    for key in MODEL_KEYS:
+        if key == FORCE_LIMITED:
+            # same solver, with the published limit in place of the calibrated force
+            res = experiments._solve(L, mass_kg, "A", c, k_limit, m_anchor)
+        else:
+            res = experiments._solve(L, mass_kg, key, c, k_anchor, m_anchor)
+        res = {name: float(value) for name, value in res.items()}
+        theta = math.radians(res["best_angle_deg"])
+        leap = kinematics.solve_leap(L1, L2, L3, mass_kg, c, res["k"], theta)
+        out[key] = dict(res, best_angle_rad=theta, pushoff_time_s=leap["t_pushoff_s"],
+                        flight_time_s=leap["t_flight_s"], apex_rise_m=leap["apex_rise_m"],
+                        label=MODEL_LABELS[key])
+    return out
+
+
+def reference_leap(c=takeoff.C_CROUCH, table=None):
+    """Everything the simulator shows about the reference lemur, as a JSON-able dict.
+
+    Keys: animal, c, models (A, B, force_limited), force (published_force_limit),
+    published_range (published_range_m), within_published_range (force-limited range inside
+    the published lab range), assumptions (list of text).
+    """
+    animal = reference_animal(table)
+    models = solve_models(animal["L1_m"], animal["L2_m"], animal["L3_m"], animal["mass_kg"], c, table)
+    force, pub = published_force_limit(), published_range_m()
+    rng = models[FORCE_LIMITED]["max_range_m"]
+    return dict(
+        animal=animal, c=c, models=models, force=force, published_range=pub,
+        within_published_range=bool(pub["min_m"] <= rng <= pub["max_m"]),
+        assumptions=[
+            f"c = {c:.2f} is an ASSUMPTION (crouched hip-to-toe distance as a fraction of leg length).",
+            FORCE_ASSUMPTION,
+            ONE_ANIMAL_NOTE,
+            f"The published distances ({pub['min_m']:g}-{pub['max_m']:g} m) are running jumps set by the "
+            f"experimenters, not maximum leaps, and cover {pub['refers_to'].replace('FLAG: ', '')}.",
+        ],
+    )
+
+
+def reference_frames(c=takeoff.C_CROUCH, table=None, times=None, ndigits=None, **kw):
+    """Articulated frames of the reference lemur for each model: {key: kinematics.leap_frames(...)}."""
+    animal = reference_animal(table)
+    models = solve_models(animal["L1_m"], animal["L2_m"], animal["L3_m"], animal["mass_kg"], c, table)
+    return {
+        key: kinematics.leap_frames(animal["L1_m"], animal["L2_m"], animal["L3_m"], animal["mass_kg"], c,
+                                    m["k"], m["best_angle_rad"], times=times, ndigits=ndigits, **kw)
+        for key, m in models.items()
+    }

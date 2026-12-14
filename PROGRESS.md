@@ -222,3 +222,117 @@
 - Not run: MorphoSource sign-up and download, the Windows activation line, 3D Slicer, and save into data/landmarks/ (with or without --overwrite). Each is marked as such in the guide.
 - Assumption: the 3D Slicer section states only what the files contain (LPS declared, scan-index mm held) and says the alignment in Slicer is untested.
 - No result number, landmark, test or code changed.
+
+## M8: simulator, Python core (attempt 1, 2026-12-14; web app and README/guide sections still to come)
+- New modules: kinematics (articulated leap frames), reference (the reference lemur and the
+  force-limited case), analyze (user tables, validation, CLI), simvideo (comparison GIF).
+  run_all now also writes results/leap_simulator.gif. SPEC.md has the user-ordered M8 section.
+- Tests: 516 passed, 0 skipped here; 511 passed + 5 skipped (scan manifests) on a copy of the
+  tracked and new files without data/scans. No existing result CSV, figure or landmark changed.
+- Reference lemur LCAT_6848, c = 0.40, force-limited k = 3 body weights (parsed from the notes
+  column of results/published_leaps.csv): d 0.1782 m, best angle 40.40 deg, take-off 2.867 m/s,
+  range 0.827 m, push-off 0.124 s, flight 0.379 s. Published lab running jumps for the same row:
+  0.5-2 m. Models A and B for the same animal: 9.384 m and 3.555 m (as committed).
+- No ffmpeg on this machine, so no leap_simulator.mp4; the code writes one only when an ffmpeg
+  binary already exists. openpyxl is not installed, so .xlsx uploads are refused with a message.
+- Assumptions (M8):
+  - ASSUMPTION (reference.FORCE_ASSUMPTION): the published VERTICAL PEAK force for RUNNING jumps,
+    pooled over Lemur catta and Eulemur fulvus, is used as the model's MEAN force along the
+    take-off direction for a STANDING leap. Upper-bound style illustration, not a measurement.
+  - The force value exists only as free text; it is read with a regular expression and the code
+    raises if the sentence is missing.
+  - Range in the drawing is hip at landing minus hip at take-off, at the same height; this is what
+    leap_range_m(v, theta, 0) returns. The toe touches down at that instant with the leg straight,
+    a mirror image of the take-off pose. Landing forces are not modelled.
+  - ILLUSTRATION ONLY body constants in kinematics.py (multiples of L, not measurements):
+    TRUNK_PER_L 1.0, HEAD_RADIUS_PER_L 0.17, ARM_PER_L 0.70, TAIL_PER_L 1.60, and the trunk, head,
+    arm and tail angles. An arm was added beyond the prompt's trunk, head and tail.
+  - ILLUSTRATION ONLY leg-fold rule: FOOT_CROUCH_RAD 160 deg, FOOT_TUCK_RAD 60 deg,
+    TUCK_FRACTION 0.55, TUCK_RAMP 0.35.
+  - Known limit of the drawing: with the hip on the line from the toe along the take-off
+    direction, a leg folded to c*L in a flat side view can keep its knee above ground only by
+    folding it up and back, behind the hip. The anatomical knee-forward fold would go through
+    the ground. So the push-off leg is a diagram of the model; in flight the knee folds forward.
+  - analyze: name is optional ("row N"); a row with all three segments uses them, otherwise
+    leg_length_mm (15-750 mm) is split; semicolon or tab separated files are accepted; names over
+    100 characters are refused; a leg that cannot fold to c*L keeps its numbers and is marked
+    not drawable. Models A and B for user rows use k_anchor re-calibrated at the chosen c and
+    m_anchor = the committed GMOH mass, exactly like the committed results.
+  - "rise" is max_vertical_rise_m, the rise of a vertical jump, as in species_comparison.csv;
+    apex_rise_m is the hip rise of the drawn leap at the best angle.
+
+## M8: simulator, web app and docs (attempt 2, 2026-12-14)
+- New: src/leapsim/app.py (Python standard library http.server, 127.0.0.1 only) and
+  src/leapsim/web/ (index.html, app.js, style.css, template.csv), declared as package data.
+  README has a "Simulator" section; EXTRA_ADDITIONS.md has section H with the CSV format.
+- run_all also writes results/leap_simulator_table.csv (the template run through
+  leapsim.analyze); the README's reference-lemur table is tested against its REFERENCE row.
+- Tests: 578 passed, 0 skipped here; 573 passed + 5 skipped (scan manifests) on a copy of the
+  tracked and new files without data/scans. No existing result CSV, figure or landmark changed.
+- Checked by hand: server started with --no-browser; GET / 200, GET /api/reference 200, POST
+  template 200 (numbers equal species_comparison.csv), POST broken CSV 400, 3 MB body 413,
+  /static/../../pyproject.toml 404. Page screenshots taken with the installed headless Chrome
+  (load, after upload, 900 px wide, dark, close-up, error) and looked at.
+- Assumptions (M8 web app):
+  - The API accepts c only inside the slider range 0.30-0.50 (the command line accepts any 0-1).
+  - The page gets frames for one user row at a time (the first drawable row, or the row whose
+    Play was pressed); pressing Play sends the same table again. Frames are
+    simvideo.build_scene at 121 instants, rounded to 0.01 mm.
+  - Requests whose Host header is not 127.0.0.1 or localhost on the server's port get 403.
+  - The drawing area stays light in dark mode so the model colours keep their contrast.
+  - Rings on the reference lemur's tail are decoration only (ILLUSTRATION ONLY).
+  - The page's model tick boxes (show or hide A, B, force-limited) were added so the
+    force-limited leap can be seen close up; A at 9.4 m otherwise makes every figure small.
+  - Not tested here: .xlsx upload (openpyxl absent), .mp4 (no ffmpeg), browsers other than Chrome,
+    a non-editable pip install (results/ is found relative to the repository in any case).
+
+## M8 Simulator and upload UI (attempt 3, 2026-12-14: fixes after the independent check)
+- Status: built and committed locally, not pushed. Tests 641/641 here, 0 skipped
+  (logs/m8-a3.txt). No existing result CSV, figure or landmark changed (git status shows
+  only the two new simulator files under results/).
+- What it is: python -m leapsim.app (local page, 127.0.0.1 only), python -m leapsim.analyze
+  (command line), results/leap_simulator.gif and results/leap_simulator_table.csv from run_all.
+- Fixed in this attempt:
+  - A leg whose drawing would put the toe, ankle or knee under the ground (any of the three
+    cases) is now flagged "cannot be drawn"; its numbers are unchanged.
+  - A row with more values than the header is refused with its row number (before, the
+    values were read one column to the left without warning).
+  - UTF-16 files are read; a decimal comma is read in semicolon or tab files and explained
+    elsewhere; only plain decimal numbers count (no "1_0"); mixed separators are named.
+  - Bad frames_row, deeply nested JSON and a non-ASCII Content-Length give 400/411, not 500.
+    Errors raised by http.server itself are JSON with the security headers. /favicon.ico
+    answers 204.
+  - Page: requests are queued (a crouch change during a request is no longer dropped); a
+    failed upload keeps the previous table; .xlsx is offered only if openpyxl is installed;
+    a close-up lane of the force-limited leap is shown by default.
+  - Results CSV: a name starting with = + - @ gets a leading single quote.
+  - SPEC.md was not edited in this attempt (no user-ordered amendment). SPEC M8 item 3 still
+    says "Upper-bound style illustration"; the code and page now add the sentences below.
+- Assumption labels shown on screen, in the GIF caption and by the command line:
+  - c is an ASSUMPTION (crouched hip-to-toe distance as a fraction of leg length).
+  - Force-limited is an ASSUMPTION: a published VERTICAL PEAK force for RUNNING jumps (two
+    species pooled) is used as the model's MEAN force along the take-off direction for a
+    STANDING leap; an upper-bound style illustration of those lab jumps, not a measurement.
+  - That force was seen in submaximal lab jumps; it is not the animal's maximum force, and
+    real ring-tailed lemurs can leap farther. Label: "Force-limited (lab-jump force, not a
+    maximum; ASSUMPTION)".
+  - The reference lemur is ONE measured animal, not a population average, and the only true
+    lemur measured.
+  - The published distances are set by the experimenters, not maximum leaps.
+  - Models A and B rest on the bushbaby calibration (27 body weights of mean force at
+    c = 0.40), which is not believable; their distances are too long.
+  - The model uses leg length and body mass only.
+  - Landmarks were placed by an AI model; no human has checked them.
+  - Body shape and the way the leg folds are ILLUSTRATION ONLY. The animal is a stick
+    diagram, not a realistic lemur body; the folded leg is not an anatomical crouch.
+  - "segments assumed" when leg_length_mm is split with the reference lemur's proportions.
+- Open, for the user:
+  - The request was for a "realistic model of a lemur". What is drawn is a labelled stick
+    diagram. A more lifelike body, or a more anatomical crouch (which means relaxing the
+    rule that the hip stays on the line from the toe along the take-off direction), is a
+    design decision that has not been made.
+  - The video is a GIF. The .mp4 writer needs ffmpeg and the .xlsx reader needs openpyxl;
+    neither is installed here, so neither has ever run. Only the branch logic is tested.
+  - The sentence "Vertical peak forces do not exceed 3 times weight force" is recorded only
+    in the committed results/published_leaps.csv. A person should open the source page
+    named in that row once and confirm it; this has not been done.

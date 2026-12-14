@@ -8,7 +8,7 @@ No TIFFs are read and no network is used.
 import sys
 from pathlib import Path
 
-from leapsim import animate, experiments, measure, takeoff
+from leapsim import analyze, animate, experiments, measure, simvideo, takeoff
 
 REPO = Path(__file__).resolve().parents[2]
 RESULTS_DIR = experiments.RESULTS_DIR
@@ -24,6 +24,7 @@ REGENERATED = (
     "exp2_sensitivity.csv", "exp2_sensitivity.png",
     "exp3_scatter.csv", "exp3_scatter.png",
     "leaps.gif", "leaps.png",
+    "leap_simulator.gif", "leap_simulator_table.csv",
 )
 SKIPPED_LINE = (
     "SKIPPED (needs local data): results/segment_lengths.csv is used as committed; rebuilding it needs "
@@ -101,6 +102,20 @@ def run(out_dir=None, data_dir=None):
     # M7: animation and static figure
     wrote(animate.make_animation(out_dir / "leaps.gif", model="B", c=c, table=table))
     wrote(animate.make_static(out_dir / "leaps.png", c=c, table=table))
+    # M8: articulated simulator video (GIF always; .mp4 only if ffmpeg is already installed)
+    sim = simvideo.make_video(out_dir / simvideo.GIF_NAME, c=c, table=table)
+    wrote(sim)
+    if simvideo.ffmpeg_path() is None:
+        print("no ffmpeg binary on this machine: leap_simulator.mp4 not written (nothing is installed); "
+              "the GIF holds the same frames")
+    elif sim.with_suffix(".mp4").is_file():
+        wrote(sim.with_suffix(".mp4"))
+
+    # M8: the simulator's numbers for the measured animals (the upload template run through
+    # leapsim.analyze), so the force-limited values quoted in the README trace to a file
+    sim_table = analyze.analyze_source(analyze.template_csv(table), c)
+    (out_dir / "leap_simulator_table.csv").write_text(analyze.results_csv(sim_table), encoding="utf-8")
+    wrote(out_dir / "leap_simulator_table.csv")
 
     missing = [name for name in REGENERATED if not (out_dir / name).is_file()]
     print()

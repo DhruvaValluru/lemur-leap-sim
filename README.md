@@ -366,6 +366,91 @@ A bones-only model misses the reason a loris does not leap because it knows noth
   (Dryad record for doi:10.5061/dryad.fj974) and are included in `data/dlc/`. This
   repository has no licence file of its own. Details: `data/README.md`.
 
+## Simulator
+
+A local page that animates the leap and runs the model on your own animals.
+
+```
+python -m leapsim.app
+```
+
+It prints an address like `http://127.0.0.1:8765/` and opens it in the browser. Options:
+`--port N` (0 picks a free port) and `--no-browser`. Stop it with Ctrl+C. The server
+listens on this computer only (127.0.0.1), needs no internet and no extra packages, and
+does not save what you upload.
+
+What the page does:
+
+- Plays an articulated leap of the reference lemur three times on one clock: the
+  force-limited leap, and what Models A and B predict for the same animal. Play, pause,
+  restart, a time slider, 0.25x and 1x speed.
+- Takes a CSV of your animals (file picker or drag and drop), or one animal typed into a
+  form, and returns a results table, a bar chart of leap distance, and a results CSV to
+  download. "Play" on a row draws that animal below the reference lemur.
+- Has a slider for the crouch fraction c (0.30 to 0.50); moving it recalculates everything.
+- The CSV format is in `EXTRA_ADDITIONS.md`, section H. A template with the three measured
+  animals is on the page and in `src/leapsim/web/template.csv`.
+
+The same analysis without the page:
+
+```
+python -m leapsim.analyze my_animals.csv --out my_results
+```
+
+This writes `my_results/leap_results.csv` and `my_results/leap_comparison.gif`.
+
+`run_all` also writes `results/leap_simulator.gif` (the reference comparison as a video;
+an `.mp4` too, only if `ffmpeg` is already installed) and `results/leap_simulator_table.csv`
+(the template run through the same analysis).
+
+![Reference lemur: force-limited leap beside Models A and B](results/leap_simulator.gif)
+
+### The reference lemur
+
+Numbers from the `REFERENCE LCAT_6848` row of `results/leap_simulator_table.csv`, c = 0.40:
+
+| Case | Mean push force (body weights) | Best angle (deg) | Take-off speed (m/s) | Leap (m) | Straight-up jump (m) |
+|------|-------------------------------:|-----------------:|---------------------:|---------:|---------------------:|
+| Force-limited | 3.0 | 40.4 | 2.87 | 0.83 | 0.36 |
+| Model B | 10.7 | 44.0 | 5.91 | 3.56 | 1.72 |
+| Model A | 27.0 | 44.6 | 9.59 | 9.38 | 4.64 |
+
+The published lab distances for this species group are 0.5 to 2 m
+(`results/published_leaps.csv`, LCAT row). The force-limited 0.83 m is inside that range;
+Models A and B are far outside it.
+
+### Read this before trusting the simulator
+
+- The reference lemur is ONE measured animal (LCAT_6848, *Lemur catta*), not a population
+  average. It is the only true lemur measured here; the other two are a bushbaby and a loris.
+- "Force-limited" is an ASSUMPTION, not a measurement. The source sentence, in the notes
+  column of `results/published_leaps.csv`, is "Vertical peak forces do not exceed 3 times
+  weight force". It is a VERTICAL PEAK force for RUNNING jumps, pooled over *Lemur catta*
+  and *Eulemur fulvus* (n=3 each). The simulator uses it as the MEAN force along the
+  take-off direction of a STANDING leap. Treat the result as an upper-bound style
+  illustration of those lab jumps.
+- That force was seen in submaximal lab jumps. It is NOT the animal's maximum force, and
+  real ring-tailed lemurs can leap farther than the force-limited distance. The label on
+  the page says "lab-jump force, not a maximum".
+- The published 0.5 to 2 m are distances set by the experimenters, not maximum leaps.
+- The model uses leg length and body mass only. Models A and B rest on the bushbaby
+  calibration of 27 body weights of mean force, which is not believable (see Limits).
+- The leg lengths of the measured animals come from landmarks no human has checked.
+- The animal is a stick diagram, not a realistic lemur body. The drawn body (trunk, head,
+  arm, tail) and the way the leg folds are ILLUSTRATION ONLY
+  and change no number. During the push the folded leg is a diagram of the model, not an
+  anatomical crouch: the model puts the hip on a straight line from the toe along the
+  take-off direction.
+- The video is a GIF. The `.mp4` is written only on a machine that already has `ffmpeg`;
+  that path, and `.xlsx` upload (needs `openpyxl`), have never been run here and are
+  untested. The page offers `.xlsx` only when `openpyxl` is installed.
+- A leg whose proportions would put the knee or ankle under the ground in the drawing is
+  marked "cannot be drawn"; its numbers are still given.
+- The force sentence is recorded only in the committed `results/published_leaps.csv`; it
+  has not been re-checked against the source page by a person.
+- The page draws only. Every number and joint position is computed in Python
+  (`leapsim.takeoff`, `leapsim.flight`, `leapsim.kinematics`).
+
 ## How to run
 
 ```
@@ -374,7 +459,10 @@ source .venv/bin/activate
 pip install -e .
 python -m leapsim.run_all
 pytest
+python -m leapsim.app
 ```
+
+The last line starts the simulator page (see Simulator above); it runs until Ctrl+C.
 
 `run_all` prints one line per file it writes and ends with a summary.
 
@@ -387,7 +475,8 @@ A step-by-step guide for a newcomer, including the scans and re-doing the landma
 - Also regenerated on any clone: `results/species_comparison.csv`,
   `results/published_leaps.csv`, the three experiment tables and figures
   (`results/exp1_swap`, `exp2_sensitivity`, `exp3_scatter`, `.csv` and `.png`),
-  `results/leaps.gif` and `results/leaps.png`. All of these are built from
+  `results/leaps.gif`, `results/leaps.png`, `results/leap_simulator.gif` and
+  `results/leap_simulator_table.csv`. All of these are built from
   `results/segment_lengths.csv`.
 - Needs the CT scans in `data/scans/`: only placing landmarks again and re-rendering the
   overlay images in `results/landmark_review/` (`scripts/lm_tool.py`). `run_all` never

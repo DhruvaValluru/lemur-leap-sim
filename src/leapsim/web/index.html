@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lemur leap simulator</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#your-animals">Skip to your animals</a>
+
+<header class="top">
+  <p class="eyebrow">leapsim, running on this computer only</p>
+  <h1>Lemur leap simulator</h1>
+  <p class="lede">Give a leg length and a body mass, and this page shows how far the project's leap model says
+  that animal can jump, drawn beside one measured ring-tailed lemur. Everything is computed on this computer;
+  your file is not saved and is not sent anywhere.</p>
+</header>
+
+<main>
+  <section class="panel" aria-labelledby="sim-title">
+    <div class="panel-head">
+      <h2 id="sim-title">The leap, side by side</h2>
+      <p id="sim-sub" class="sub">Loading the reference lemur…</p>
+    </div>
+
+    <div class="stage" id="stage">
+      <canvas id="leap" role="img" aria-label="Animation of the leaps. The same numbers are in the summary and the results table."></canvas>
+    </div>
+
+    <div class="controls" role="group" aria-label="Animation controls">
+      <button type="button" id="play" class="btn primary">Play</button>
+      <button type="button" id="restart" class="btn">Restart</button>
+      <label class="field inline grow" for="scrub">
+        <span>Time</span>
+        <input type="range" id="scrub" min="0" max="1" step="1" value="0">
+        <output id="clock" for="scrub">t = 0.000 s</output>
+      </label>
+      <fieldset class="seg">
+        <legend>Speed</legend>
+        <label><input type="radio" name="speed" value="0.25" checked> <span>0.25x</span></label>
+        <label><input type="radio" name="speed" value="1"> <span>1x</span></label>
+      </fieldset>
+      <label class="check"><input type="checkbox" id="same-scale" checked> <span>Same scale for both animals</span></label>
+      <label class="check"><input type="checkbox" id="closeup" checked> <span>Close-up of the force-limited leap</span></label>
+    </div>
+
+    <fieldset class="legend" id="legend">
+      <legend>Show</legend>
+    </fieldset>
+
+    <div class="tiles" id="tiles" aria-live="polite"></div>
+    <p class="published" id="published"></p>
+    <ul class="caption" id="caption"></ul>
+  </section>
+
+  <div class="columns">
+    <section class="panel" id="your-animals" aria-labelledby="yours-title">
+      <div class="panel-head">
+        <h2 id="yours-title">Your animals</h2>
+        <p class="sub">Upload a table, or type one animal in. Lengths in millimetres, mass in kilograms.</p>
+      </div>
+
+      <div class="drop" id="drop">
+        <input type="file" id="file" class="visually-hidden" accept=".csv,.txt,text/csv">
+        <label for="file" class="drop-label">
+          <strong id="file-what">Choose a CSV file</strong>
+          <span>or drop it here</span>
+        </label>
+        <p class="hint" id="limits-hint"></p>
+      </div>
+      <p class="hint">Columns: <code>name</code>, <code>mass_kg</code>, and either <code>L1_mm</code>,
+        <code>L2_mm</code>, <code>L3_mm</code> (hip to knee, knee to ankle, ankle to the base of the fourth
+        toe) or <code>leg_length_mm</code> (the total).
+        <a href="/api/template" download="leap_template.csv">Download the template</a> with the measured animals as examples.</p>
+
+      <div class="field slider">
+        <label for="crouch">Crouch fraction c <span class="tag">assumption</span></label>
+        <div class="slider-row">
+          <input type="range" id="crouch" min="0.30" max="0.50" step="0.01" value="0.40" aria-describedby="crouch-help">
+          <output id="crouch-out" for="crouch">0.40</output>
+        </div>
+        <p class="hint" id="crouch-help">How folded the leg is before the push: crouched hip-to-toe distance as a
+          fraction of leg length. Nobody measured it for these animals. Moving it recalculates everything.</p>
+      </div>
+
+      <form id="manual" novalidate>
+        <h3>Or type one animal</h3>
+        <div class="grid2">
+          <label class="field"><span>Name</span><input type="text" id="m-name" maxlength="100" autocomplete="off"></label>
+          <label class="field"><span>Body mass (kg)</span><input type="text" inputmode="decimal" id="m-mass" autocomplete="off"></label>
+        </div>
+        <div class="grid3">
+          <label class="field"><span>L1 hip-knee (mm)</span><input type="text" inputmode="decimal" id="m-l1" autocomplete="off"></label>
+          <label class="field"><span>L2 knee-ankle (mm)</span><input type="text" inputmode="decimal" id="m-l2" autocomplete="off"></label>
+          <label class="field"><span>L3 ankle-toe (mm)</span><input type="text" inputmode="decimal" id="m-l3" autocomplete="off"></label>
+        </div>
+        <label class="field"><span>or total leg length (mm), if you do not have the three parts</span>
+          <input type="text" inputmode="decimal" id="m-total" autocomplete="off"></label>
+        <div class="row">
+          <button type="submit" class="btn primary">Add and analyse</button>
+          <button type="button" class="btn" id="clear">Clear my animals</button>
+        </div>
+      </form>
+
+      <p class="status" id="status" role="status"></p>
+      <div class="errors" id="errors" role="alert" hidden>
+        <h3>The table could not be used</h3>
+        <ul id="error-list"></ul>
+      </div>
+    </section>
+
+    <section class="panel notes" aria-labelledby="notes-title">
+      <div class="panel-head">
+        <h2 id="notes-title">Read before trusting a number</h2>
+        <p class="sub">These limits apply to everything on this page.</p>
+      </div>
+      <ul id="notes" class="note-list"></ul>
+      <div class="source" id="source"></div>
+    </section>
+  </div>
+
+  <section class="panel" id="results" aria-labelledby="results-title" hidden>
+    <div class="panel-head split">
+      <div>
+        <h2 id="results-title">Results</h2>
+        <p class="sub" id="results-sub"></p>
+      </div>
+      <button type="button" class="btn" id="download">Download results CSV</button>
+    </div>
+    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="results-title">
+      <table id="table"></table>
+    </div>
+    <ul class="row-warnings" id="row-warnings"></ul>
+    <h3 id="bars-title">Leap distance by model</h3>
+    <p class="hint" id="bars-hint"></p>
+    <div class="stage bars-stage">
+      <canvas id="bars" role="img" aria-label="Bar chart of leap distance for each animal and model. The same numbers are in the results table."></canvas>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Served from 127.0.0.1 by <code>python -m leapsim.app</code>. Stop it with Ctrl+C in the terminal.</p>
+</footer>
+</body>
+</html>

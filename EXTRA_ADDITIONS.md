@@ -3,7 +3,7 @@
 This guide is for someone who has only the GitHub link. It goes from "nothing installed" to
 "I re-placed the landmarks on the CT scans and rebuilt every result".
 
-- Sections A and E need no downloads beyond the repository.
+- Sections A, E and H need no downloads beyond the repository. H is the simulator page.
 - Sections B, C and D need the CT scans (about 21 GB, free MorphoSource account).
 - `README.md` explains what the project is and what the numbers mean. This file only
   explains how to run it.
@@ -57,7 +57,7 @@ You need `git` and Python 3.10 or newer (`pyproject.toml` says `>=3.10`).
    ```
 
 **What you should see.** On a fresh clone without the scans:
-`283 passed, 5 skipped`. The 5 skipped tests are the ones that read the voxel size from each
+`573 passed, 5 skipped`. The 5 skipped tests are the ones that read the voxel size from each
 scan's `media-manifest-*.csv`, which only arrives with the scan download (section B).
 
 **Where the outputs land.** All in `results/`:
@@ -66,6 +66,7 @@ scan's `media-manifest-*.csv`, which only arrives with the scan download (sectio
 - `species_comparison.csv`, `published_leaps.csv`
 - `exp1_swap`, `exp2_sensitivity`, `exp3_scatter` (each a `.csv` and a `.png`)
 - `leaps.gif`, `leaps.png`
+- `leap_simulator.gif`, `leap_simulator_table.csv` (the simulator, section H)
 
 After step 4 on a fresh clone, `git status` shows no changes: the rebuilt files are
 identical to the committed ones.
@@ -165,7 +166,7 @@ Then run the tests again:
 pytest
 ```
 
-With all five scan folders in place the 5 voxel tests run and you should see `288 passed`
+With all five scan folders in place the 5 voxel tests run and you should see `578 passed`
 with nothing skipped.
 
 ---
@@ -387,7 +388,7 @@ Things to know before you try:
    ```
 
 With the landmarks unchanged, these three commands leave `git status` clean and the tests
-give `288 passed` (with scans) or `283 passed, 5 skipped` (without).
+give `578 passed` (with scans) or `573 passed, 5 skipped` (without).
 
 If you did change a landmark, expect two things:
 
@@ -442,3 +443,82 @@ Only messages that exist in the code are listed.
 | `refusing to overwrite .../GMOH_3185_r1.mrk.json; pass --overwrite` | That round's file already exists. | Save elsewhere with `--out-dir`, or keep a copy of the old file and then use `--overwrite`. |
 | `no landmark files found: ...` (from `overlay`) | Neither round's file exists for that scan. | Save at least one round first, or point to the files with `--r1` / `--r2`. |
 | `SKIPPED (needs local data): results/segment_lengths.csv is used as committed; ...` (from `run_all`) | `data/landmarks/` or the two CSVs in `data/dlc/` are missing. | Restore them from the repository (`git status` will show what was deleted). |
+
+---
+
+## H. Using the simulator with your own animals
+
+Needs only section A (steps 1 to 3). No scans, no internet.
+
+1. Start the page.
+
+   ```
+   python -m leapsim.app
+   ```
+
+   It prints `leapsim.app: serving http://127.0.0.1:8765/` and opens the browser. If the
+   port is taken, use `python -m leapsim.app --port 0`. Add `--no-browser` to open the
+   address yourself. Stop it with Ctrl+C. It listens on this computer only.
+
+2. On load the page plays the reference lemur (one measured ring-tailed lemur): the
+   force-limited leap beside Models A and B.
+
+3. Make a CSV with one animal per row. Use "Download the template" on the page, or copy
+   `src/leapsim/web/template.csv`. Header names are not case-sensitive.
+
+   | Column | Needed | Meaning | Accepted values |
+   |--------|--------|---------|-----------------|
+   | `name` | no | Any label. Empty becomes "row N". | up to 100 characters |
+   | `mass_kg` | yes | Body mass in kg | 0.01 to 100 |
+   | `L1_mm` | yes, or use `leg_length_mm` | Hip to knee, in mm | 5 to 250 |
+   | `L2_mm` | yes, or use `leg_length_mm` | Knee to ankle, in mm | 5 to 250 |
+   | `L3_mm` | yes, or use `leg_length_mm` | Ankle to the far end of the fourth metatarsal, in mm | 5 to 250 |
+   | `leg_length_mm` | instead of the three | Total leg length in mm. It is split using the reference lemur's proportions and the row is flagged "segments assumed". | 15 to 750 |
+
+   Example:
+
+   ```
+   name,mass_kg,L1_mm,L2_mm,L3_mm
+   my lemur,2.2,120,118,45
+   ```
+
+   Limits: 200 rows, 2 MB. Comma, semicolon or tab separated; one separator in the whole
+   file. UTF-8, Latin-1 and UTF-16 ("Unicode text") files are read. Numbers use a decimal
+   point; a decimal comma (`2,76`) is read only in semicolon or tab files. A row with more
+   values than the header has columns is refused. Excel `.xlsx` works only if `openpyxl` is
+   already installed (not tested here; the page offers it only then); otherwise save the
+   sheet as CSV.
+
+4. Choose the file or drop it on the box. Or type one animal into the form and press
+   "Add and analyse".
+
+5. Read the results table and the bar chart. "Play" on a row draws that animal below the
+   reference lemur. "Download results CSV" saves the table (units are in the column names).
+   In that file a name starting with `=`, `+`, `-` or `@` gets a leading `'`, so a
+   spreadsheet shows it as text. A row flagged "cannot be drawn" has valid numbers; only
+   its drawing would put a leg joint under the ground.
+
+6. The crouch slider changes c between 0.30 and 0.50 and recalculates everything. c is an
+   ASSUMPTION.
+
+If the table has a problem, the page lists each one with its row and column, for example
+`row 2, column mass_kg: is not a number ('heavy'); use digits with a decimal point`.
+Row 1 is the first row under the header.
+
+**Without the page.** The same analysis from the command line:
+
+```
+python -m leapsim.analyze src/leapsim/web/template.csv --out my_results
+```
+
+It writes `my_results/leap_results.csv` and `my_results/leap_comparison.gif` and prints one
+line per animal.
+
+**What the numbers mean.** Three cases per animal: force-limited (mean push force of 3 body
+weights, from a published sentence, an ASSUMPTION; that force was seen in submaximal lab
+jumps and is not the animal's maximum, so real lemurs can leap farther), Model B and Model A (bushbaby
+calibration of 27 body weights, not believable, so their distances are too long). The model
+uses leg length and body mass only. The animal is a stick diagram, not a realistic lemur
+body. The drawn body and the way the leg folds are
+ILLUSTRATION ONLY. `README.md` ("Read this before trusting the simulator") has the full
+list.
