@@ -610,3 +610,49 @@ is possible. takeoff.py and flight.py were not touched; LCAT force-limited / B /
   - At 1280x800 the "Your animal" lane of the three-models view is still below the fold.
 - What a human still has not checked: the landmarks; the source page by eye; the page by
   hand; Safari and Firefox; an .xlsx saved by Excel itself; colour contrast with a checker.
+
+## M8 attempt 9 (2026-12-15): "Bones and inputs" tab
+
+User request: a separate tab showing, for Model A and Model B, the bone pictures and the
+other inputs the models were built from.
+
+- New: src/leapsim/bones.py (everything the tab shows), GET /api/inputs, GET
+  /api/bones/<animal>/<kind> (the six committed overlay PNGs, exact lookup in a fixed list,
+  bytes unchanged, Cache-Control private max-age=3600 + ETag/304), tab bar and second panel in
+  web/, tests/test_bones.py. SPEC M8 amended (user-ordered): item 7 and the /api/video,
+  /api/inputs, /api/bones lines in item 6.
+- Video nit: in the lower panel the "Model A" tag lay on the animal's head near the apex (it
+  was clamped to the top of the panel). The panel now has head room for the highest tag
+  (simvideo TAG_*_IN constants); the panel is about 0.6 in taller. A test checks every frame.
+- Assumptions made here (none changes a number):
+  - Common names shown: "bushbaby", "ring-tailed lemur", "slender loris", as README.md writes
+    them. The two blocked animals are shown with their scientific name only, because no
+    committed file gives them a common name.
+  - The sentence describing the panels of each picture (bones.PANELS) was written after
+    looking at the six files. It names only what the figure titles print (MIP / mean, the
+    planes, the slices) and is not read from a data file.
+  - The number of adult weights behind each mass is counted with the same rule as
+    data.adult_mass_kg (adult, not pregnant) and is shown only when that function returns the
+    table's mass for the animal here; otherwise it is left out.
+  - The leg diagram folds knee and ankle to right angles. That is illustration only and is
+    labelled so; lengths are to scale, one scale for all three animals.
+  - "Rise" in the chain is the straight-up jump of results/species_comparison.csv
+    (max_vertical_rise_m), not the apex of the long leap; the card says so.
+  - A picture is offered only when its citation text can be read from the two README files.
+  - The tab uses the crouch fraction of the slider on the Simulator tab.
+- Numbers: /api/inputs equals results/segment_lengths.csv and results/species_comparison.csv
+  for the three animals and both models (tests, rel 1e-9). After run_all only
+  results/leap_simulator.gif and .mp4 changed; every CSV and landmark file is unchanged.
+- Looked at (headless Chrome, scratch profile, PNGs in results/landmark_review/work/bones/):
+  each animal with Model A (light) and Model B (dark) at 1280x800 and 900x700; whole-page
+  shots of LCAT (light, 1280), GMOH (dark, 1280), LTAR (light, 900; dark, 1280); the enlarged
+  picture (LCAT skeleton light 1280, LTAR leg dark 900, GMOH leg dark 1280); the blocked
+  cards in both themes; the Simulator tab (close-up, three models, versus). A scripted run
+  (Chrome DevTools protocol from node) clicked the tabs, used the arrow keys, opened and
+  closed the picture with Esc and with Close, moved the crouch slider; 0 console errors.
+- Tests: 792 passed, 0 skipped here (718 before + 74 new). The counts in EXTRA_ADDITIONS.md
+  for clones without scans or extras were raised by 74 by arithmetic, not re-run.
+- Still not ideal: the LTAR leg figure is very tall (1682 x 2700 px), so in the tab it is
+  small until enlarged, and enlarged it must be scrolled; the bushbaby and loris leg diagrams
+  are small because all three share one scale; the tab is long (two full-width pictures).
+  Not checked: Safari, Firefox, a screen reader, a person's eye on the page.

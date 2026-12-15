@@ -327,8 +327,47 @@ and body weights can be uploaded and analysed.
    0.30-0.50, results table, per-row animation, range bar chart,
    results download, visible warnings. Endpoints: GET /, GET
    /static/*, GET /api/reference, POST /api/analyze, GET
-   /api/template. Body limit 2 MB, no path traversal, user text shown
-   as text only, uploads never written to disk, JSON errors only.
+   /api/template, GET and POST /api/video (the Python-rendered
+   comparison video: the committed mp4/gif, or a GIF made in memory
+   for another c or for an uploaded row), GET /api/inputs and GET
+   /api/bones/<animal>/<kind> (item 7). Body limit 2 MB, no path
+   traversal, user text shown as text only, uploads never written to
+   disk, JSON errors only.
+7. "Bones and inputs" tab (user-ordered amendment, 2026-12-15: "for
+   model A and model B create a separate tab in the UI showing the
+   model photos, the bone photos, to see what was used to model it").
+   The page has two tabs: "Simulator" (items 1-6, unchanged) and
+   "Bones and inputs". src/leapsim/bones.py builds everything the
+   second tab shows; the page does no arithmetic.
+   - Per measured animal (status ok in results/segment_lengths.csv,
+     in file order): the two committed overlay figures of
+     results/landmark_review/ (<animal>.png and <animal>_leg.png),
+     large, with an enlarged view on the same page; a caption with
+     species, specimen ID, what the points and lines are, the citation
+     and usage terms read from results/landmark_review/README.md and
+     data/README.md, and the sentence that the landmarks were placed
+     by an AI model and no human has checked them. A picture is never
+     shown without its citation and terms.
+   - A to-scale leg diagram (shape list from Python, one scale for all
+     animals; the fold is illustration only), a table of L1, L2, L3,
+     L, adult mass and relative leg length, and the two landmark
+     rounds with their % difference and the 5 % rule
+     (measure.compare_rounds on data/landmarks/).
+   - "How each model uses this", Model A or Model B: L -> d = L(1-c)
+     -> k (A: the bushbaby calibration; B: that k scaled by mass) ->
+     best angle -> take-off speed -> range and rise, every value from
+     reference.solve_models, each marked measured, assumed or
+     computed with its source; what is not used (muscle, tendon,
+     behaviour) is listed. Blocked animals are shown greyed with the
+     reason from results/landmark_review/blocked.md and no lengths.
+   - GET /api/inputs?c= returns all of the above as JSON. GET
+     /api/bones/<animal>/<kind> (kind = skeleton | leg) serves only
+     those committed PNG files, unchanged, found by an exact lookup in
+     a fixed list; anything else is 404 and no request text is joined
+     to a folder. The images are not copied into the package; where
+     the files are absent the tab says where they come from.
+   - Deep links: ?tab=bones&animal=<id>&model=A|B (also #bones),
+     &zoom=skeleton|leg opens the enlarged view.
 - Pass: full pytest passes here with 0 skipped and on a fresh clone
   with only the scan-manifest tests skipped (plus the real-mp4 tests
   when the optional extra "video" is not installed); python -m leapsim.app

@@ -48,6 +48,9 @@ GIF_COLOURS = 256       # one palette for the whole file
 MP4_CRF = 20            # H.264 quality (lower = better)
 CAPTION_WRAP = 205      # characters per caption line
 CAPTION_LINE_IN = 0.155   # height of one caption line, inches
+TAG_BASE_IN = 0.10      # name tag of the lowest rank: this far above its animal, inches
+TAG_STEP_IN = 0.13      # each further rank of a stacked name tag, inches
+TAG_ROOM_IN = 0.16      # room kept for one line of tag text, inches
 # Okabe-Ito colourblind-safe colours, one per model
 MODEL_COLOURS = {reference.FORCE_LIMITED: "#009E73", "B": "#0072B2", "A": "#D55E00"}
 SHORT = {reference.FORCE_LIMITED: "Force-limited", "B": "Model B", "A": "Model A"}
@@ -318,6 +321,10 @@ class _Figure:
         wx1 = max(wx1, pub["max_m"] + 0.1)
         wide_levels = _label_levels([a["range_m"] for a in actors], 0.085 * (wx1 - wx0))
         wstrip_in = 0.36 + 0.19 * (max(wide_levels) + 1)
+        # head room for the highest name tag (see _actor: tag_dy of the top rank, plus tag_room), so the
+        # tag of the highest leap is never pushed down onto the animal at the apex
+        wy1 = max(wy1, wy1 - 0.25 * Lmax + (TAG_BASE_IN + TAG_STEP_IN * (len(DRAW_ORDER) - 1) + 2 * TAG_ROOM_IN)
+                  * (wx1 - wx0) / ax_w)
         wy0 = -wstrip_in * (wx1 - wx0) / ax_w
         h_wide = ax_w * (wy1 - wy0) / (wx1 - wx0)
         fig_h = top + h_close + gap + h_wide + xlabel + bottom
@@ -457,8 +464,9 @@ class _Figure:
             ((a["name"] + ", " if user else "") + f"{a['label']}: hip travelled {a['range_m']:.2f} m")
         return dict(a=a, ax=ax, leap=leap, art=art, trail=trail, hx0=hx0, label=label, leader_y=(0.0, y_text),
                     line_px=lemur.line_px(a["L_m"] * ppm), pal=lemur.palette(THEME, a["coat"], a["tint"]),
-                    tag_dy=(0.10 + 0.13 * rank) * mpi, tag_max=ax.get_ylim()[1] - 0.16 * mpi,
-                    tag_below=wide and user, tag_room=0.16 * mpi, tag_far=(0.10 + 0.13 * (rank + 3)) * mpi,
+                    tag_dy=(TAG_BASE_IN + TAG_STEP_IN * rank) * mpi, tag_max=ax.get_ylim()[1] - TAG_ROOM_IN * mpi,
+                    tag_below=wide and user, tag_room=TAG_ROOM_IN * mpi,
+                    tag_far=(TAG_BASE_IN + TAG_STEP_IN * (rank + 3)) * mpi,
                     detail=a["detail"] if wide else "full",
                     z=20.0 + order)
 

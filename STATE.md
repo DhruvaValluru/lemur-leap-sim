@@ -1,8 +1,8 @@
 # State
 
 ## Now
-Milestone: M8 (attempt 8 awaiting check)
-Attempt: 8
+Milestone: M8 (attempt 9 awaiting check)
+Attempt: 9
 Last good commit: see git log
 Passed: M0-M7 (M2 and later for 3 of 5 animals); M8 attempts 5-8 not yet passed by a checker
 
@@ -33,6 +33,8 @@ M8 a5 | filled lemur from one Python shape list (lemur.py: hip is the model poin
 M8 a6 | page paints the Python shape list (pack + linear blend), player/views/keys/themes, Record video + /api/video, optional extra excel + real .xlsx test, headless Chrome screenshots and scripted run | tests 696/696, 0 skipped | DONE for P1 (browser), P3b, P4, P5, uncommitted; P6 (source sentence) still open
 M8 a7 | fixes for the first check of attempts 5-6: anatomical tier requires the knee in front of the hip (else labelled adapted), foot-flip pop and settle jump removed, adaptive key poses with a tested blend bound + compact wire form, versus in two lanes, per-view timelines (flight x2 in close-up), "hip travelled" mark, streaming .xlsx with caps, Origin check + 429 + GIF cache, ffmpeg only from the extra, P6 sentence re-read on the source page (by programs), docs and counts corrected | tests 711/711 here, 0 skipped; 699 + 12 skipped on a fresh copy without scans or extras | DONE, one local commit, not pushed; awaiting check
 M8 a8 | second-check fixes: tags joined by "=" only for identical leaps (Python field same_leap), tags clear of bodies (page and GIF), hip-behind-toe made first preference, plain crouch sentence for adapted legs, CSS columns, fitting lane titles, skip reasons | tests 718/718 here, 0 skipped | DONE, one local commit, not pushed; SPEC /api/video line and a stray Downloads file left for the user
+M8 a9 | "Bones and inputs" tab: bones.py + /api/inputs + whitelisted /api/bones/<animal>/<kind>, accessible tabs, picture dialog, to-scale leg, model chain; video tag head room; SPEC M8 item 7 (user-ordered) | tests 792/792 here, 0 skipped | DONE, uncommitted (told not to commit); awaiting check
+M8 a10 | ship the "Bones and inputs" tab as left by a9: full pytest, one headless Chrome screenshot of ?tab=bones (light, pictures load, no overlap), commit and push | tests 792/792 here, 0 skipped | DONE, pushed
 
 ## Lessons
 (max 8, carried into every builder prompt)

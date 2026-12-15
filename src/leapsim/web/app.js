@@ -16,6 +16,7 @@
   var DRAW_ORDER = ["A", "B", "force_limited"];    // drawn last = on top
   var VIEWS = ["closeup", "models", "versus"];
   var THEMES = ["light", "dark"];
+  var TABS = ["sim", "bones"];
   var HOLD_S = 0.8;                                // wall-clock pause on the last frame (recording)
   var MAX_BAR_GROUPS = 40;
   var SCRUB_MAX = 1000;
@@ -48,7 +49,14 @@
     framesRow: null,
     sort: { col: "row", dir: 1 },
     recorder: null,
-    queue: Promise.resolve()   // requests run one after another; none is dropped
+    queue: Promise.resolve(),  // requests run one after another; none is dropped
+    tab: "sim",          // sim | bones
+    inputs: null,        // last /api/inputs answer (what Models A and B were built from)
+    inputsC: null,       // the crouch fraction that answer was made for
+    banimal: null,       // animal shown on the Bones and inputs tab
+    bmodel: "A",         // model whose chain of numbers is shown there
+    shownAnimal: null,
+    imageWaits: []       // one promise per picture of the tab: settled when it has loaded or failed
   };
 
   // ---------- small helpers ----------
@@ -109,6 +117,7 @@
     if (state.reference) { renderTiles(); }
     layoutAndDraw();
     renderResults();
+    drawLeg();
   }
 
   // ---------- talking to the Python side ----------
@@ -1242,7 +1251,7 @@
 
     // keyboard: Space play/pause, arrows step, Home restart (not while typing in a field)
     document.addEventListener("keydown", function (e) {
-      if (e.altKey || e.ctrlKey || e.metaKey || typingIn(e.target) || !state.scene) { return; }
+      if (e.altKey || e.ctrlKey || e.metaKey || typingIn(e.target) || !state.scene || state.tab !== "sim") { return; }
       var tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
       var onControl = tag === "input" || tag === "button" || tag === "a" || tag === "summary";
       if (e.key === " " && !onControl) {
@@ -1303,14 +1312,374 @@
     var resizeTimer = null;
     window.addEventListener("resize", function () {
       window.clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(function () { layoutAndDraw(); drawBars(); }, 80);
+      resizeTimer = window.setTimeout(function () { layoutAndDraw(); drawBars(); drawLeg(); }, 80);
+    });
+  }
+
+  // ---------- tabs ----------
+  // Two panels: the simulator, and "Bones and inputs" (what Models A and B were built from).
+  function setTab(tab, byUser) {
+    state.tab = TABS.indexOf(tab) >= 0 ? tab : "sim";
+    TABS.forEach(function (name) {
+      var on = name === state.tab, button = $("tab-" + name);
+      button.setAttribute("aria-selected", on ? "true" : "false");
+      button.tabIndex = on ? 0 : -1;
+      $("panel-" + name).hidden = !on;
+    });
+    var done;
+    if (state.tab === "bones") {
+      if (state.recorder) { stopRecording(); }
+      pause();
+      done = loadInputs();
+    } else {
+      layoutAndDraw();
+      drawBars();
+      done = Promise.resolve(true);
+    }
+    if (byUser) { writeAddress(); done.then(writeAddress); }
+    return done;
+  }
+  // The address bar follows the tab, the animal and the model, so a view can be linked to.
+  function writeAddress() {
+    var q = new URLSearchParams(window.location.search);
+    ["tab", "animal", "model", "zoom"].forEach(function (name) { q.delete(name); });
+    if (state.tab === "bones") {
+      q.set("tab", "bones");
+      if (state.banimal) { q.set("animal", state.banimal); }
+      q.set("model", state.bmodel);
+    }
+    var text = q.toString();
+    window.history.replaceState(null, "", window.location.pathname + (text ? "?" + text : "") +
+      (state.tab === "bones" ? "#bones" : ""));
+  }
+
+  // ---------- Bones and inputs ----------
+  // Every text and number of this tab is written by leapsim.bones (GET /api/inputs); the picture
+  // addresses come from there too. This part only puts them on the page.
+  function currentAnimal() {
+    var list = state.inputs ? state.inputs.animals : [];
+    for (var i = 0; i < list.length; i++) { if (list[i].id === state.banimal) { return list[i]; } }
+    return null;
+  }
+  function loadInputs() {
+    var c = currentC();
+    if (state.inputs && state.inputsC === c) { renderBones(); return Promise.resolve(true); }
+    $("bones-status").textContent = "Loading the measurements…";
+    return getJson("/api/inputs?c=" + encodeURIComponent(c)).then(function (r) {
+      if (!r.ok) {
+        $("bones-status").textContent = (r.data.problems && r.data.problems[0] && r.data.problems[0].message) || "The measurements could not be loaded.";
+        return false;
+      }
+      state.inputs = r.data;
+      state.inputsC = c;
+      state.shownAnimal = null;
+      if (!currentAnimal()) { state.banimal = r.data.animals.length ? r.data.animals[0].id : null; }
+      if (r.data.models.indexOf(state.bmodel) < 0) { state.bmodel = r.data.models[0]; }
+      checkRadio("bmodel", state.bmodel);
+      $("bones-status").textContent = "";
+      buildAnimalPick();
+      renderBones();
+      return true;
+    }).catch(function () {
+      $("bones-status").textContent = UNREACHABLE.problems[0].message;
+      return false;
+    });
+  }
+  function buildAnimalPick() {
+    var box = $("animal-pick");
+    while (box.children.length > 1) { box.removeChild(box.lastChild); }
+    state.inputs.animals.forEach(function (a) {
+      var input = el("input", { attrs: { type: "radio", name: "banimal", value: a.id } });
+      input.checked = a.id === state.banimal;
+      input.addEventListener("change", function () {
+        if (input.checked) { state.banimal = a.id; renderBones(); writeAddress(); }
+      });
+      box.appendChild(el("label", {}, [input, document.createTextNode(" "), el("span", { text: a.title + " " + a.id })]));
+    });
+  }
+  function paras(node, texts, cls) {
+    texts.forEach(function (t) { if (t) { node.appendChild(el("p", { text: t, cls: cls })); } });
+  }
+  function kindTag(kind, label) { return el("span", { cls: "kind " + kind, text: label }); }
+
+  function renderBones() {
+    var data = state.inputs, a = currentAnimal();
+    if (!data) { return; }
+    $("bones-body").hidden = !a;
+    $("bones-measure").hidden = !a;
+    $("bones-chain").hidden = !a;
+    if (a && state.shownAnimal !== a.id) {
+      state.shownAnimal = a.id;
+      renderAnimal(a);
+    }
+    if (a) { renderChain(a); drawLeg(); }
+    renderBlocked();
+  }
+
+  function renderAnimal(a) {
+    var data = state.inputs, who = $("bones-who");
+    clear(who);
+    var name = el("h3", { cls: "who-name" });
+    if (a.common_name) {
+      name.appendChild(document.createTextNode(a.title + " "));
+      name.appendChild(el("i", { text: "(" + a.species + ")" }));
+    } else {
+      name.appendChild(el("i", { text: a.species }));
+    }
+    who.appendChild(name);
+    var facts = ["Animal " + a.id, a.specimen ? "specimen " + a.specimen : null, "ONE individual", "in this project: " + a.role];
+    who.appendChild(el("p", { cls: "who-facts", text: facts.filter(Boolean).join(" · ") }));
+    if (a.is_anchor) { who.appendChild(el("p", { cls: "who-flag", text: "This is the calibration animal: the push-off force of both models is fitted on it." })); }
+    if (a.is_reference) { who.appendChild(el("p", { cls: "who-flag", text: "This is the reference lemur that leaps on the Simulator tab." })); }
+    $("bones-ai").textContent = a.ai_note;
+
+    // the pictures, each with its caption; a picture is only ever shown with its credit
+    var figures = $("figures"), waits = [];
+    clear(figures);
+    a.images.forEach(function (image) {
+      if (!image.available) { return; }
+      var img = el("img", { attrs: { src: image.url, alt: image.alt, width: image.width, height: image.height } });
+      var button = el("button", { cls: "fig-open", attrs: { type: "button", "aria-label": "Enlarge the picture: " + image.title + ", " + a.title + " " + a.id } },
+        [img, el("span", { cls: "enlarge", text: "Click to enlarge" })]);
+      button.addEventListener("click", function () { openZoom(a, image, button); });
+      waits.push(new Promise(function (resolve) {
+        img.addEventListener("load", function () {
+          if (!img.naturalWidth) { button.classList.add("broken"); }
+          resolve();
+        });
+        img.addEventListener("error", function () {
+          button.classList.add("broken");
+          button.disabled = true;
+          button.lastChild.textContent = "The picture could not be loaded";
+          resolve();
+        });
+      }));
+      var caption = el("figcaption", {}, [el("strong", { text: image.title + ": " + a.title + ", " + a.species + " (" + a.specimen + ")" })]);
+      paras(caption, [image.what, image.marks]);
+      paras(caption, [image.ai_note], "cap-ai");
+      paras(caption, [image.credit], "cap-credit");
+      figures.appendChild(el("figure", { cls: "fig" }, [button, caption]));
+    });
+    state.imageWaits = waits;
+    figures.hidden = waits.length === 0;
+    var absent = $("bones-absent");
+    absent.hidden = waits.length === a.images.length;
+    absent.textContent = absent.hidden ? "" : (data.images_note || "A picture of this animal is not on this computer: " +
+      a.images.filter(function (i) { return !i.available; }).map(function (i) { return i.file; }).join(", ") + ".");
+
+    var credit = $("credit-text"), att = a.attribution;
+    clear(credit);
+    $("bones-credit").hidden = !att;
+    if (att) {
+      paras(credit, [att.figures_note, att.terms,
+        "Specimen " + att.specimen + ", " + att.species + ". MorphoSource media " + att.media + ", " + att.doi,
+        "Citation asked for by the provider: “" + att.citation + "”", att.origin, att.paper,
+        "These texts are read from " + att.files.join(" and ") + "."]);
+    }
+
+    // measurements
+    $("leg-sub").textContent = a.diagram.total;
+    $("leg-note").textContent = a.diagram.note;
+    $("measure-sub").textContent = a.title + " " + a.id + ". Lengths are the mean of the two landmark rounds (" + data.sources.segments + ").";
+    var table = $("measure-table");
+    clear(table);
+    table.appendChild(el("thead", {}, [el("tr", {}, ["What", "Value", "How it was obtained"].map(function (h, i) {
+      return el("th", { text: h, cls: i === 1 ? "" : "left", attrs: { scope: "col" } });
+    }))]));
+    var body = el("tbody");
+    a.table.forEach(function (r) {
+      body.appendChild(el("tr", {}, [
+        el("th", { text: r.label, attrs: { scope: "row" } }), el("td", { text: r.value, cls: "num" }),
+        el("td", { cls: "note" }, [kindTag(r.kind, r.kind_label), document.createTextNode(" " + r.note)])]));
+    });
+    table.appendChild(body);
+
+    var rounds = $("rounds-table"), has = !!a.rounds;
+    clear(rounds);
+    rounds.parentNode.hidden = !has;
+    $("rounds-what").textContent = has ? a.rounds.what : "The landmark files (data/landmarks/) are not on this computer, so the two rounds cannot be shown.";
+    $("rounds-rule").textContent = has ? a.rounds.rule : "";
+    $("rounds-rule").className = "rule " + (has && a.rounds.agree ? "met" : "unmet");
+    if (has) {
+      rounds.appendChild(el("thead", {}, [el("tr", {}, ["Segment", "Round 1", "Round 2", "Difference", "Within the rule"].map(function (h, i) {
+        return el("th", { text: h, cls: i === 0 ? "left" : "", attrs: { scope: "col" } });
+      }))]));
+      var rb = el("tbody");
+      a.rounds.rows.forEach(function (r) {
+        rb.appendChild(el("tr", {}, [
+          el("th", { text: r.label, attrs: { scope: "row" } }), el("td", { text: r.r1, cls: "num" }),
+          el("td", { text: r.r2, cls: "num" }), el("td", { text: r.diff, cls: "num" }),
+          el("td", { text: r.ok ? "yes" : "NO", cls: r.ok ? "yes" : "no" })]));
+      });
+      rounds.appendChild(rb);
+    }
+  }
+
+  function renderChain(a) {
+    var data = state.inputs, chain = a.models[state.bmodel], list = $("chain");
+    $("chain-sub").textContent = chain.label + ", for the " + (a.common_name || a.species) + " " + a.id +
+      ". Read the cards in order: each number is made from the ones before it." +
+      (chain.same_as_anchor ? " This is the calibration animal, so Model B gives the same numbers as Model A." : "");
+    clear(list);
+    chain.steps.forEach(function (s) {
+      var item = el("li", { cls: "step " + s.kind }, [
+        el("div", { cls: "step-top" }, [el("span", { cls: "step-label", text: s.label }), kindTag(s.kind, s.kind_label)]),
+        el("p", { cls: "step-value", text: s.value }),
+        el("p", { cls: "step-detail", text: s.detail }),
+        el("p", { cls: "step-source", text: "From: " + s.source })]);
+      list.appendChild(item);
+    });
+    $("chain-warning").textContent = data.inputs.warning;
+    [["use-measured", data.inputs.measured], ["use-assumed", data.inputs.assumed], ["use-unused", data.inputs.not_used]].forEach(function (pair) {
+      var ul = $(pair[0]);
+      clear(ul);
+      pair[1].forEach(function (t) { ul.appendChild(el("li", { text: t })); });
+    });
+  }
+
+  function renderBlocked() {
+    var data = state.inputs, box = $("blocked-cards");
+    $("bones-blocked").hidden = data.blocked.length === 0;
+    clear(box);
+    $("blocked-sub").textContent = plural(data.blocked.length, "planned animal") +
+      " could not be measured. No leg length is filled in for them and they are in no result.";
+    data.blocked.forEach(function (b) {
+      box.appendChild(el("article", { cls: "blocked-card", attrs: { "aria-label": b.id + ", not measured" } }, [
+        el("div", { cls: "no-picture", text: "No picture: no landmark was saved" }),
+        el("div", { cls: "blocked-text" }, [
+          el("h3", {}, [el("i", { text: b.species }), document.createTextNode(" " + b.id + " "), el("span", { cls: "kind blocked", text: b.status })]),
+          el("p", { text: b.reason }),
+          el("p", { cls: "step-source", text: "Adult body mass " + b.mass + " (measured). Planned role: " + b.role + ". Reason from " + b.file + "." })])]));
+    });
+  }
+
+  // The leg diagram: the points (in mm) come from Python; here they are only scaled to the canvas.
+  function drawLeg() {
+    var a = currentAnimal();
+    if (!a || state.tab !== "bones") { return; }
+    var d = a.diagram, canvas = $("leg"), ctx = canvas.getContext("2d"), css = state.css;
+    var width = Math.max(280, canvas.parentNode.clientWidth), height = 400;
+    var padX = width < 460 ? 112 : 150, padT = 34, padB = 78, b = d.bounds;
+    var scale = Math.min((width - 2 * padX) / (b[2] - b[0]), (height - padT - padB) / (b[3] - b[1]));
+    var left = (width - (b[2] - b[0]) * scale) / 2;
+    function px(p) { return [left + (p[0] - b[0]) * scale, padT + (b[3] - p[1]) * scale]; }
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+    canvas.style.height = height + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = css.surface;
+    ctx.fillRect(0, 0, width, height);
+    var accent = cssVar("--accent", "#23463a");
+
+    ctx.lineCap = "round";
+    d.segments.forEach(function (s) {
+      var p = px(s.from), q = px(s.to), m = px(s.mid);
+      ctx.strokeStyle = css.strong; ctx.lineWidth = 9;
+      ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+      ctx.strokeStyle = css.surface; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+      var x = m[0], y = m[1];
+      if (s.side === "right") { ctx.textAlign = "left"; x += 18; y -= 20; }
+      else if (s.side === "left") { ctx.textAlign = "right"; x -= 18; y -= 20; }
+      else { ctx.textAlign = "center"; y += 26; }
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = css.muted; ctx.font = "600 12px system-ui, sans-serif";
+      ctx.fillText(s.label, x, y);
+      ctx.fillStyle = css.ink; ctx.font = "600 15px ui-monospace, Menlo, monospace";
+      ctx.fillText(s.value, x, y + 17);
+    });
+    d.joints.forEach(function (j, i) {
+      var p = px(j.xy);
+      ctx.fillStyle = accent; ctx.strokeStyle = css.surface; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = css.ink; ctx.font = "600 12px system-ui, sans-serif"; ctx.textBaseline = "middle";
+      if (i === 0) { ctx.textAlign = "center"; ctx.fillText(j.label, p[0], p[1] - 16); }
+      else if (i === 2) { ctx.textAlign = "right"; ctx.fillText(j.label, p[0] - 12, p[1]); }
+      else { ctx.textAlign = "left"; ctx.fillText(j.label, p[0] + 12, p[1]); }
+    });
+    // scale bar
+    var bar = d.scale_bar.mm * scale, bx = 16, by = height - 20;
+    ctx.strokeStyle = css.ink; ctx.lineWidth = 2; ctx.lineCap = "butt";
+    ctx.beginPath(); ctx.moveTo(bx, by - 5); ctx.lineTo(bx, by); ctx.lineTo(bx + bar, by); ctx.lineTo(bx + bar, by - 5); ctx.stroke();
+    ctx.fillStyle = css.ink; ctx.font = "600 12px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+    ctx.fillText(d.scale_bar.label, bx + bar + 8, by + 3);
+  }
+
+  // The enlarged picture: a dialog on this page (Esc or the button closes it), never a new window.
+  var zoomOpener = null;
+  function openZoom(a, image, opener) {
+    var dialog = $("zoom"), caption = $("zoom-caption"), att = a.attribution;
+    zoomOpener = opener || null;
+    $("zoom-title").textContent = image.title + ": " + a.title + ", " + a.species + " (" + a.specimen + ")";
+    var img = $("zoom-img");
+    img.setAttribute("src", image.url);
+    img.setAttribute("alt", image.alt);
+    img.setAttribute("width", image.width);
+    img.setAttribute("height", image.height);
+    clear(caption);
+    paras(caption, [image.what + " " + image.marks]);
+    paras(caption, [image.ai_note], "cap-ai");
+    paras(caption, [image.credit + " " + att.terms, "Citation: “" + att.citation + "” " + att.paper], "cap-credit");
+    if (typeof dialog.showModal === "function") {
+      if (!dialog.open) { dialog.showModal(); }
+    } else {
+      dialog.setAttribute("open", "");
+    }
+    $("zoom-close").focus();
+  }
+  function closeZoom() {
+    var dialog = $("zoom");
+    if (typeof dialog.close === "function") { if (dialog.open) { dialog.close(); } } else { dialog.removeAttribute("open"); }
+    if (zoomOpener && document.body.contains(zoomOpener)) { zoomOpener.focus(); }
+    zoomOpener = null;
+  }
+  function zoomByKind(kind) {
+    var a = currentAnimal();
+    if (!a) { return; }
+    a.images.forEach(function (image, i) {
+      if (image.kind === kind && image.available) { openZoom(a, image, $("figures").querySelectorAll(".fig-open")[i] || null); }
+    });
+  }
+
+  function wireBones() {
+    var tabs = TABS.map(function (name) { return $("tab-" + name); });
+    tabs.forEach(function (button, i) {
+      button.addEventListener("click", function () { setTab(TABS[i], true); });
+      button.addEventListener("keydown", function (e) {
+        var next = null;
+        if (e.key === "ArrowRight") { next = (i + 1) % TABS.length; }
+        else if (e.key === "ArrowLeft") { next = (i + TABS.length - 1) % TABS.length; }
+        else if (e.key === "Home") { next = 0; }
+        else if (e.key === "End") { next = TABS.length - 1; }
+        if (next === null) { return; }
+        e.preventDefault();
+        e.stopPropagation();
+        setTab(TABS[next], true);
+        tabs[next].focus();
+      });
+    });
+    window.addEventListener("hashchange", function () {
+      var want = window.location.hash === "#bones" ? "bones" : "sim";
+      if (want !== state.tab) { setTab(want, false); }
+    });
+    document.querySelectorAll('input[name="bmodel"]').forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        if (radio.checked) { state.bmodel = radio.value; renderBones(); writeAddress(); }
+      });
+    });
+    $("zoom-close").addEventListener("click", closeZoom);
+    $("zoom").addEventListener("click", function (e) { if (e.target === $("zoom")) { closeZoom(); } });
+    $("zoom").addEventListener("close", function () {
+      if (zoomOpener && document.body.contains(zoomOpener)) { zoomOpener.focus(); }
+      zoomOpener = null;
     });
   }
 
   // ---------- start, and the address-bar parameters ----------
   // ?t=0..1 (position in the clip) &autoplay=0 &demo=template|invalid &view=closeup|models|versus
   // &theme=light|dark &row=N (which row of the demo table to draw). They make a moment of the page
-  // reproducible, for screenshots.
+  // reproducible, for screenshots. For the second tab: ?tab=bones (or #bones) &animal=LCAT_6848
+  // &model=A|B &zoom=skeleton|leg (the enlarged picture, open).
   function start() {
     var theme = params.get("theme");
     if (THEMES.indexOf(theme) < 0) {
@@ -1318,11 +1687,21 @@
     }
     setTheme(theme);
     wire();
+    wireBones();
     setupRecording();
+
+    var tab = params.get("tab"), model = params.get("model"), zoom = params.get("zoom");
+    if (TABS.indexOf(tab) < 0) { tab = window.location.hash === "#bones" ? "bones" : "sim"; }
+    if (model === "A" || model === "B") { state.bmodel = model; checkRadio("bmodel", model); }
+    state.banimal = params.get("animal");
+    var bonesReady = tab !== "bones" ? Promise.resolve(true) : setTab("bones", false).then(function (ok) {
+      if (ok && zoom) { zoomByKind(zoom); }
+      return Promise.all(state.imageWaits);
+    });
 
     var demo = params.get("demo"), row = parseInt(params.get("row"), 10);
     var t = params.get("t") === null ? NaN : parseFloat(params.get("t"));
-    var autoplay = params.get("autoplay") !== "0" && !isFinite(t) && !reduceMotion.matches;
+    var autoplay = params.get("autoplay") !== "0" && !isFinite(t) && !reduceMotion.matches && tab === "sim";
     loadReference(false).then(function (ok) {
       if (!ok) { return false; }
       if (demo === "template") {
@@ -1344,7 +1723,9 @@
       } else if (autoplay) {
         state.clip = 0; play();
       }
-      document.documentElement.setAttribute("data-ready", "1");
+      return bonesReady;
+    }).then(function () {
+      if (state.scene) { document.documentElement.setAttribute("data-ready", "1"); }
     });
   }
 

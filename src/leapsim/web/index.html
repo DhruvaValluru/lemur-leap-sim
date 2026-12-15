@@ -20,7 +20,15 @@
   <button type="button" id="theme" class="btn quiet" aria-pressed="false">Dark theme</button>
 </header>
 
+<div class="tabbar">
+  <div class="tablist" role="tablist" aria-label="Parts of this page" id="tabs">
+    <button type="button" class="tab" role="tab" id="tab-sim" aria-controls="panel-sim" aria-selected="true">Simulator</button>
+    <button type="button" class="tab" role="tab" id="tab-bones" aria-controls="panel-bones" aria-selected="false" tabindex="-1">Bones and inputs</button>
+  </div>
+</div>
+
 <main>
+  <div class="tabpanel" id="panel-sim" role="tabpanel" aria-labelledby="tab-sim">
   <section class="panel sim" aria-labelledby="sim-title">
     <div class="panel-head split">
       <div>
@@ -177,7 +185,102 @@
       <canvas id="bars" role="img" aria-label="Bar chart of leap distance for each animal and model. The same numbers are in the results table."></canvas>
     </div>
   </section>
+  </div>
+
+  <div class="tabpanel" id="panel-bones" role="tabpanel" aria-labelledby="tab-bones" tabindex="0" hidden>
+    <section class="panel" aria-labelledby="bones-title">
+      <div class="panel-head split">
+        <div>
+          <h2 id="bones-title">What Models A and B were built from</h2>
+          <p class="sub">The CT pictures the leg lengths were measured on, the lengths themselves, and how each
+            model turns them into a leap. Pick an animal.</p>
+        </div>
+        <fieldset class="seg wrap" id="animal-pick">
+          <legend class="visually-hidden">Animal</legend>
+        </fieldset>
+      </div>
+      <p class="status" id="bones-status" role="status">Loading the measurements…</p>
+      <div id="bones-body" hidden>
+        <div class="who" id="bones-who"></div>
+        <p class="drawing-note" id="bones-ai"></p>
+        <p class="absent" id="bones-absent" hidden></p>
+        <div class="figures" id="figures"></div>
+        <div class="credit" id="bones-credit" aria-labelledby="credit-title">
+          <h3 id="credit-title">Where the pictures come from, and the terms for using them</h3>
+          <div id="credit-text"></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="columns" id="bones-measure" hidden>
+      <section class="panel" aria-labelledby="leg-title">
+        <div class="panel-head">
+          <h2 id="leg-title">The leg, to scale</h2>
+          <p class="sub" id="leg-sub"></p>
+        </div>
+        <div class="stage leg-stage">
+          <canvas id="leg" role="img" aria-label="Diagram of the three leg segments drawn to scale. The lengths are in the table beside it."></canvas>
+        </div>
+        <p class="hint" id="leg-note"></p>
+      </section>
+      <section class="panel" aria-labelledby="measure-title">
+        <div class="panel-head">
+          <h2 id="measure-title">The measurements</h2>
+          <p class="sub" id="measure-sub"></p>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="measure-title">
+          <table id="measure-table" class="plain"></table>
+        </div>
+        <h3 id="rounds-title">The two rounds of landmarks</h3>
+        <p class="hint first" id="rounds-what"></p>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="rounds-title">
+          <table id="rounds-table" class="plain"></table>
+        </div>
+        <p class="rule" id="rounds-rule"></p>
+      </section>
+    </div>
+
+    <section class="panel" id="bones-chain" aria-labelledby="chain-title" hidden>
+      <div class="panel-head split">
+        <div>
+          <h2 id="chain-title">How each model uses this</h2>
+          <p class="sub" id="chain-sub"></p>
+        </div>
+        <fieldset class="seg" id="model-pick">
+          <legend>Model</legend>
+          <label><input type="radio" name="bmodel" value="A" checked> <span>Model A</span></label>
+          <label><input type="radio" name="bmodel" value="B"> <span>Model B</span></label>
+        </fieldset>
+      </div>
+      <ol class="chain" id="chain"></ol>
+      <p class="drawing-note" id="chain-warning"></p>
+      <div class="uses">
+        <div class="use measured"><h3>Measured</h3><ul id="use-measured"></ul></div>
+        <div class="use assumed"><h3>Assumed</h3><ul id="use-assumed"></ul></div>
+        <div class="use unused"><h3>Not used at all</h3><ul id="use-unused"></ul></div>
+      </div>
+    </section>
+
+    <section class="panel" id="bones-blocked" aria-labelledby="blocked-title" hidden>
+      <div class="panel-head">
+        <h2 id="blocked-title">Animals with no measured leg</h2>
+        <p class="sub" id="blocked-sub"></p>
+      </div>
+      <div class="blocked-cards" id="blocked-cards"></div>
+    </section>
+  </div>
 </main>
+
+<dialog class="zoom" id="zoom" aria-labelledby="zoom-title">
+  <div class="zoom-head">
+    <h2 id="zoom-title"></h2>
+    <button type="button" class="btn" id="zoom-close">Close</button>
+  </div>
+  <div class="zoom-scroll" id="zoom-scroll" tabindex="0" role="region" aria-labelledby="zoom-title">
+    <img id="zoom-img" alt="">
+  </div>
+  <div class="zoom-caption" id="zoom-caption"></div>
+</dialog>
 
 <footer class="foot">
   <p>Served from 127.0.0.1 by <code>python -m leapsim.app</code>. Stop it with Ctrl+C in the terminal.</p>

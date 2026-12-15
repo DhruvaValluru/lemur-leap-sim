@@ -12,6 +12,13 @@ Endpoints
   GET  /api/template   example CSV (the measured animals, built from results/segment_lengths.csv)
   POST /api/analyze    CSV or .xlsx bytes (?c=&filename=&frames_row=) or JSON {"csv" | "rows", "c",
                        "filename", "frames_row"} -> results, drawing for one row, results CSV
+  GET  /api/inputs     ?c=0.40 -> what Models A and B were built from (leapsim.bones): per measured
+                       animal the leg segments, mass, the two landmark rounds, a to-scale leg
+                       diagram, the chain of numbers each model uses, and the picture captions with
+                       their citation; the blocked animals with their reason
+  GET  /api/bones/<animal>/<kind>   one of the committed overlay PNGs of results/landmark_review/
+                       (kind = skeleton | leg), served as it is. The two words are looked up in a
+                       fixed list (bones.bone_files); nothing from the request becomes a path
   GET  /api/video      the Python-rendered comparison video of the reference lemur: the files
                        results/leap_simulator.mp4 / .gif when they exist (?format=gif asks for the
                        GIF); with ?c= other than the default, or without those files, a GIF made
@@ -44,7 +51,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from leapsim import analyze, experiments, lemur, reference, simvideo, takeoff
+from leapsim import analyze, bones, experiments, lemur, reference, simvideo, takeoff
 
 HOST = "127.0.0.1"           # never anything else
 DEFAULT_PORT = 8765
@@ -59,6 +66,8 @@ RETRY_AFTER_S = 5            # sent with a 429
 SCENE_DIGITS = 5             # coordinates rounded to 0.01 mm to keep the JSON small
 WEB_DIR = Path(__file__).resolve().parent / "web"
 VIDEO_TYPES = {".mp4": "video/mp4", ".gif": "image/gif"}
+BONES_PREFIX = "/api/bones/"
+IMAGE_CACHE = "private, max-age=3600"   # the overlay PNGs are committed files; the browser may keep them an hour
 # lighter versions of simvideo.MODEL_COLOURS for lines and marks on the dark canvas (colour only)
 MODEL_COLOURS_DARK = {reference.FORCE_LIMITED: "#35c9a0", "B": "#56b4e9", "A": "#f28e4b"}
 _RENDER_LOCK = threading.Lock()   # matplotlib draws one video at a time
@@ -311,9 +320,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        for name, value in SECURITY_HEADERS.items():
-            self.send_header(name, value)
-        for name, value in (extra or {}).items():
+        headers = dict(SECURITY_HEADERS)
+        headers.update(extra or {})          # a reply may replace one of them (the images: Cache-Control)
+        for name, value in headers.items():
             self.send_header(name, value)
         if close:
             self.send_header("Connection", "close")
@@ -396,10 +405,27 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/template":
             return self._send(200, analyze.template_csv().encode("utf-8"), CONTENT_TYPES[".csv"],
                               extra={"Content-Disposition": 'attachment; filename="leap_template.csv"'})
+        if path == "/api/inputs":
+            return self._json(200, bones.inputs_payload(parse_c(query.get("c"))))
+        if path.startswith(BONES_PREFIX):
+            return self._bone_image(path[len(BONES_PREFIX):])
         if path == "/api/video":
             body, kind, name = reference_video(query)
             return self._send(200, body, kind, extra={"Content-Disposition": f'attachment; filename="{name}"'})
         self._error(404, "not found")
+
+    def _bone_image(self, rest):
+        # exact lookup of (animal, kind) in the list of committed overlay files: "..", "/", encoded
+        # forms and every other name never match, and no request text is joined to a folder
+        words = rest.split("/")
+        found = bones.image_bytes(words[0], words[1]) if len(words) == 2 else None
+        if found is None:
+            return self._error(404, "not found")
+        data, etag = found
+        extra = {"Cache-Control": IMAGE_CACHE, "ETag": etag}
+        if self.headers.get("If-None-Match") == etag:
+            return self._send(304, b"", "image/png", extra=extra)
+        self._send(200, data, "image/png", extra=extra)
 
     def _static(self, name):
         # exact-name lookup in the list of files inside web/: "..", "/" and encoded forms never match

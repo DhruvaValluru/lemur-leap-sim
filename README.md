@@ -412,6 +412,26 @@ What the page does:
 - The table format is in `EXTRA_ADDITIONS.md`, section H. A template with the three measured
   animals is on the page and in `src/leapsim/web/template.csv`.
 
+**The "Bones and inputs" tab.** A second tab on the same page shows what Models A and B
+were built from. For each measured animal it shows the two CT overlay pictures from
+`results/landmark_review/` (whole animal and leg close-up; click one to enlarge it, Esc
+closes), a leg diagram drawn to scale, the table of L1, L2, L3, leg length, adult mass and
+relative leg length, and the two landmark rounds with their difference and the 5 % rule.
+Below that, a Model A / Model B switch walks through the numbers that model uses for the
+chosen animal, in order: leg length, crouch fraction, push-off distance, force, best angle,
+take-off speed, leap distance and straight-up rise. Each number is marked measured, assumed
+or computed and names its source. The tab also lists what the models do not use (muscle,
+tendon, behaviour) and shows the animals with no measured leg as grey cards with the reason.
+The landmark points were placed by an AI model and no human has checked them; the tab says
+so beside every picture. Each picture is shown with its citation and usage terms, read from
+`results/landmark_review/README.md` and `data/README.md` (Duke Lemur Center scans from
+MorphoSource; no commercial use without the Duke Lemur Center's approval). The pictures are
+served from `results/landmark_review/` as they are and are not packed into the Python
+package. The numbers come from `GET /api/inputs` (`leapsim.bones`) and equal
+`results/segment_lengths.csv` and `results/species_comparison.csv`; the pictures come from
+`GET /api/bones/<animal>/<kind>`, which serves those six files and nothing else. A link
+such as `http://127.0.0.1:8765/?tab=bones&animal=LCAT_6848&model=B` opens the tab directly.
+
 Optional extras (neither is needed for the page or for `run_all`):
 
 ```

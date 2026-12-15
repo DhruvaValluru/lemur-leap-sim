@@ -57,7 +57,7 @@ You need `git` and Python 3.10 or newer (`pyproject.toml` says `>=3.10`).
    ```
 
 **What you should see.** On a fresh clone without the scans and without the optional
-extras: `706 passed, 12 skipped`. `pytest -rs` lists the reason for each skip:
+extras: `780 passed, 12 skipped`. `pytest -rs` lists the reason for each skip:
 
 - 5 read the voxel size from each scan's `media-manifest-*.csv`, which only arrives with the
   scan download (section B);
@@ -176,8 +176,8 @@ Then run the tests again:
 pytest
 ```
 
-With all five scan folders in place the 5 voxel tests run: `711 passed, 7 skipped` without
-the optional extras, `718 passed` with nothing skipped when both extras are installed.
+With all five scan folders in place the 5 voxel tests run: `785 passed, 7 skipped` without
+the optional extras, `792 passed` with nothing skipped when both extras are installed.
 
 ---
 
@@ -398,8 +398,8 @@ Things to know before you try:
    ```
 
 With the landmarks unchanged, these three commands leave `git status` clean and the tests
-give the counts of sections A and B (`718 passed` with scans and both optional extras;
-`706 passed, 12 skipped` with neither scans nor extras).
+give the counts of sections A and B (`792 passed` with scans and both optional extras;
+`780 passed, 12 skipped` with neither scans nor extras).
 
 If you did change a landmark, expect two things:
 
@@ -579,3 +579,22 @@ is optional:
 | `theme=` | `light` or `dark` | Colours. Default: the system setting. |
 
 Example: `http://127.0.0.1:8765/?demo=template&row=3&view=versus&t=0.5&theme=dark`.
+
+**The "Bones and inputs" tab.** The second tab at the top of the page shows what Models A
+and B were built from. Pick one of the measured animals to see its two CT overlay pictures
+(click a picture to enlarge it; Esc or "Close" closes it), its leg drawn to scale, its
+measurements, the two landmark rounds, and, with the Model A / Model B switch, the chain of
+numbers that model uses with the source of each. The crouch fraction used there is the one
+set with the slider on the Simulator tab. The landmark points were placed by an AI model
+and no human has checked them. The pictures are the committed files in
+`results/landmark_review/`; each is shown with its citation and usage terms. On the tab
+bar the left and right arrow keys move between the tabs. Address parameters for this tab:
+
+| Parameter | Values | Effect |
+|-----------|--------|--------|
+| `tab=` | `bones` | Opens the "Bones and inputs" tab (so does `#bones` at the end of the address). |
+| `animal=` | `GMOH_3185`, `LCAT_6848`, `LTAR_1902` | Which measured animal to show (default: the first in `results/segment_lengths.csv`). |
+| `model=` | `A` or `B` | Which model's chain of numbers to show. |
+| `zoom=` | `skeleton` or `leg` | Opens that picture enlarged. |
+
+Example: `http://127.0.0.1:8765/?tab=bones&animal=LCAT_6848&model=B&theme=dark`.
