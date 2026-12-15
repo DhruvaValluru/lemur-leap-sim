@@ -30,6 +30,10 @@ SKIPPED_LINE = (
     "SKIPPED (needs local data): results/segment_lengths.csv is used as committed; rebuilding it needs "
     "data/dlc/ (DLC weight files) and data/landmarks/ (landmark files)"
 )
+MP4_SKIPPED_LINE = (
+    "OPTIONAL, not written: results/leap_simulator.mp4 needs the optional extra \"video\" (an ffmpeg program); "
+    "install it with pip install -e '.[video]'. The GIF holds the same frames."
+)
 OVERLAY_NOTE = (
     "results/landmark_review/ overlays (need the CT scans in data/scans/, which are not in the "
     "repository: MorphoSource usage agreement, see README 'Getting the CT scans')"
@@ -102,14 +106,16 @@ def run(out_dir=None, data_dir=None):
     # M7: animation and static figure
     wrote(animate.make_animation(out_dir / "leaps.gif", model="B", c=c, table=table))
     wrote(animate.make_static(out_dir / "leaps.png", c=c, table=table))
-    # M8: articulated simulator video (GIF always; .mp4 only if ffmpeg is already installed)
+    # M8: simulator video. The GIF is always written. The .mp4 (H.264) needs an ffmpeg program:
+    # the optional extra "video" (imageio-ffmpeg); an ffmpeg that happens to be on the machine is
+    # not used. Its bytes depend on the ffmpeg build, so it is never compared byte for byte.
+    have_ffmpeg = simvideo.ffmpeg_path() is not None
     sim = simvideo.make_video(out_dir / simvideo.GIF_NAME, c=c, table=table)
     wrote(sim)
-    if simvideo.ffmpeg_path() is None:
-        print("no ffmpeg binary on this machine: leap_simulator.mp4 not written (nothing is installed); "
-              "the GIF holds the same frames")
-    elif sim.with_suffix(".mp4").is_file():
-        wrote(sim.with_suffix(".mp4"))
+    if have_ffmpeg and sim.with_suffix(".mp4").is_file():
+        print(f"wrote {sim.with_suffix('.mp4')} (same frames as the GIF; not compared byte for byte)")
+    else:
+        print(MP4_SKIPPED_LINE)
 
     # M8: the simulator's numbers for the measured animals (the upload template run through
     # leapsim.analyze), so the force-limited values quoted in the README trace to a file

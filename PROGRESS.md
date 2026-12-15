@@ -363,3 +363,212 @@
   - The sentence "Vertical peak forces do not exceed 3 times weight force" (sets k = 3) has
     not been re-checked against the source page in the M8 work; a person should open the URL
     in that row of results/published_leaps.csv once and note the check here.
+
+### M8 Simulator: attempt 5 (filled lemur, anatomical motion, real video file)
+
+User request: "so then fix it i want you to maximise this make it perfect", after being told
+the animal was a stick figure whose knee folds up behind the hip and the video was GIF only.
+
+- New src/leapsim/lemur.py: the drawing. Python computes, per frame, an ordered list of filled
+  polygons (id, layer, stroke, fill role, points in metres). The GIF and the MP4 paint that
+  list and nothing else; the page will paint the same list (lemur.pack / simvideo.actor_drawing).
+- MODEL POINT = THE HIP. It travels exactly d = L(1 - c) along the take-off angle with
+  constant acceleration; the toe is planted; the leg is straight at take-off; the flight is
+  the existing parabola. All numbers still come from takeoff.py and flight.py, which were
+  not touched. results/*.csv and data/landmarks are byte-identical (git status after run_all).
+- Cause of the old unnatural crouch and the fix: the old drawing put the take-off leg along
+  the take-off angle theta, which puts the crouched hip on the ray from the toe along theta.
+  Now the take-off leg points along phi > theta (reference lemur: 68.4, 70.0, 70.6 degrees
+  for force-limited, B, A). The crouched hip-toe distance is then 0.55 / 0.53 / 0.53 L, not
+  c L = 0.40 L. The video says so in one sentence. d is unchanged.
+- Three tiers so that no valid input fails: anatomical, adapted (labelled), diagram (labelled).
+  300 seeded lemur-like legs: 300 anatomical. Extreme grid (5-250 mm cubed, 1875 leaps):
+  1244 anatomical, 568 adapted, 63 diagram, 0 failures.
+- Video: results/leap_simulator.gif (always) and results/leap_simulator.mp4 (H.264, yuv420p,
+  1280 x 1016, 30 fps, 3.5 s, 0.27 MB) through the optional extra "video" (imageio-ffmpeg
+  0.8.2, pip-installed into .venv from PyPI; it carries its own ffmpeg). Looked at: a 16-frame
+  contact sheet, six close-ups, 8 frames of the final GIF and 9 frames decoded from the MP4.
+- ASSUMPTIONS added (all ILLUSTRATION ONLY, none changes a number; constants in lemur.py):
+  TRUNK 0.82, UPPER_ARM 0.31, FOREARM 0.33, HAND 0.16, NECK 0.22, HEAD 0.345, TAIL 1.95,
+  FAR_SHIFT 0.06 (x L); HEEL_PAD 0.035; KNEE_FLEX_MAX 150 deg; ANKLE_FLEX_MAX 145 deg;
+  SETTLE_S 0.18 s; landing leg 0.992 L with at most 30 deg lean; tail keys 96/172/186/118 deg
+  and curl 70/22/-18/55 deg, tail lag 0.55 push-off + 0.06 flight; tier-2 constants (R_*).
+- Deviation from the design spec, and why: the spec gives the tail lag in plain seconds
+  (0.55 t_push + 0.06 t_flight). With that rule the spec's own pop test (nothing moves more
+  than 0.03 L relative to the hip per 1/384 of the flight) rejects Models A and B of the
+  reference lemur (the tail tip is the point that fails), because their push-off lasts only 37-60 ms
+  and the lagging tail whip then plays out in the first frame of flight. The lag now runs on
+  a clock on which the push-off lasts at least 3/7 of the flight (TAIL_PUSH_SHARE); for a
+  slow push-off this is the spec's rule unchanged. All three models then pass (pop 0.011 L).
+- Clip timeline: push-off slowed (x 5.1 for the reference scene) for the first 30 % of the
+  clip, flight in real time. The force-limited flight lasts 0.38 s, so it passes in about 11
+  frames; that is real time, not a defect, but it is quick to watch.
+- leap_frames() has three new optional arguments (shapes, coat, detail) and never raises for
+  an odd leg any more; analyze marks every row drawable.
+- Fresh clone without the extra: the two real-mp4 tests skip (in addition to the 5 manifest
+  tests); run_all prints a SKIPPED (optional) line for the mp4 and still exits 0.
+- Still open:
+  - The local page (app.py, web/) still draws the old stick figure from the legacy points;
+    the canvas painter, Record button and screenshots belong to the next step.
+  - .xlsx upload is still untested (openpyxl not installed; not part of this step).
+  - The sentence that sets k = 3 had not been re-checked at this point (done in attempt 7).
+  - What still looks imperfect: the knee straightens fast at the end of the push; the take-off
+    leg is about 28 degrees steeper than the leap; odd-proportion animals in the adapted and
+    diagram tiers look odd (they are labelled); name tags crowd when six animals are close.
+
+## M8 attempt 6: the page paints the lemur; player, recording, Excel, screenshots (2026-12-14)
+- The page (src/leapsim/web/) now paints the same polygon list as the GIF and the MP4. Each
+  scene actor carries "drawing" = simvideo.actor_drawing(actor) (lemur.pack + palettes for
+  both themes). app.js does world-to-pixel scaling and a straight-line blend between two
+  neighbouring key poses; it has no pose or model formula (the test that bans trigonometry
+  and square roots in the script still passes).
+- New endpoints: GET /api/video (the files run_all wrote; a GIF made in memory for another c
+  or when the files are missing) and POST /api/video (a GIF of the chosen row, made in
+  memory). Nothing is written to disk by the app. New simvideo.gif_bytes().
+- Optional extra "excel" = openpyxl (3.1.5 pip-installed into .venv from PyPI). A real .xlsx
+  round trip is tested through the server; the message without openpyxl is tested too.
+- ASSUMPTIONS added:
+  - Blending between key poses is allowed (ordered by the task). lemur.pack's docstring said
+    "never interpolates"; it now says a player may blend neighbouring keys point by point.
+    Take-off and landing are stored poses, so a blend never crosses them. Between two stored
+    poses a drawn leg part can be slightly short (chord of a small rotation).
+  - Clip position to time: the page looks it up in scene["times"] (simvideo.clip_time at 121
+    evenly spaced positions; the kink at 30 % falls on a table entry, so the lookup is exact).
+  - Default player speed 0.25x; "one frame" = one frame of the 30 per second clip timeline.
+  - Close-up shows the reference lemur unless "Your animal" is chosen; adding or playing a
+    row switches to "Yours vs the lemur".
+  - Colours for the dark canvas: app.MODEL_COLOURS_DARK (#35c9a0, #56b4e9, #f28e4b), lighter
+    versions of the three model colours. Colour only.
+  - Text on the canvas is drawn in the page's ink colour with a coloured square, not in the
+    model colour. The colours were chosen for contrast by eye; no contrast checker was run,
+    so no WCAG level is claimed.
+  - The legacy joint "points" are still sent (existing tests read them); the page ignores them.
+  - JSON answers are now sent without spaces (compact separators) to stay under the size
+    budget: reference about 0.78 MB, template + one user animal under 1.5 MB.
+  - Test hooks in the address: demo=invalid (shows the error list) and norecord=1 (shows the
+    "cannot record" state).
+- Looked at (headless Chrome, fresh scratch profile each time; PNGs in
+  results/landmark_review/work/ui/, git-ignored): page on load; close-up and comparison at
+  t = 0, 0.1, 0.25, 0.5, 0.75, 1.0; versus view; dark theme full page; 900 x 700 light and
+  dark; error state; "cannot record" state. A scripted run over the DevTools protocol pressed
+  every player control and key, added an animal by form, sorted the table and made one
+  recording (video/mp4, 0.42 MB). Console: no errors except the expected 400 of the bad row.
+- Still open after attempt 6: P6 (closed in attempt 7 below). The page has not been used by
+  hand, and not in Safari or Firefox.
+
+## M8 attempt 7: fixes for the first independent check of the reworked simulator (2026-12-14)
+Every finding of the check was reproduced first, then fixed with a regression test where one
+is possible. takeoff.py and flight.py were not touched; LCAT force-limited / B / A are still
+0.83 / 3.56 / 9.38 m; results/*.csv and data/landmarks are byte-identical after run_all.
+
+- Drawing (src/leapsim/lemur.py):
+  - "anatomical" now REQUIRES the crouched knee in front of and below the hip and the ankle
+    below the knee (crouch_reads_anatomical, over the first 4 % of the push-off distance).
+    Before, a long-footed leg (40/60/220 mm) was called anatomical with the knee folded up
+    behind the hip and no label. Such legs now fall to the "adapted" tier and the screen says
+    so in two sentences. Lemur-like legs are unchanged (the 300-leg sweep is still at least
+    98 % anatomical; the three template animals are anatomical).
+  - TIER_RULES pins what each tier gives up; the on-screen notes name it (adapted: the
+    joint-angle range; diagram: the planted toe). All tiers keep the leg lengths, the hip
+    path and nothing under the ground.
+  - The phi choice now prefers a crouched hip behind the toe: at c = 0.50 the reference
+    lemur's hip was 0.02 L in front of the toe; it is behind for c = 0.30 to 0.50 now.
+  - The settle after landing is used only when it starts on the landing pose itself (to
+    1e-9 L); extreme legs had a 0.014 L jump at touch-down.
+  - A real pop removed: the thick side of the foot flipped when the foot passed vertical in
+    mid-flight (0.06 L in no time). The dorsal side is now always the same side.
+  - Known look issue kept, now written down: the knee moves fastest in the last instants
+    before take-off (the straight leg is reached at full hip speed). Positions are continuous.
+- The page and the blend:
+  - The check measured what the page's straight-line blend between stored poses did: a leg
+    part up to 2.5 % (close-up) and 3.7 % (Models A, B) off its length, points up to 0.06 L
+    and 0.23 L off; the README's "well under 1 %" had never been measured. Now Python adds
+    key poses until the blend is within 0.002 L (close-up animal) or 0.005 L (small A/B
+    animals) of the exact shapes half-way between neighbours (lemur.key_times,
+    blend_error_L). Measured by test for the reference lemur and the template animals: all
+    intervals inside those bounds; a blended leg part at most 0.62 % short (close-up) and
+    1.3 % (A/B); the test asserts 0.75 % and 1.5 %. README states these figures. The GIF and
+    MP4 never blended.
+  - ASSUMPTION: a bounded blend is kept instead of showing only stored poses, because at the
+    default 0.25x speed stored poses alone would step visibly. Frames between two stored
+    poses are therefore approximations within the bounds above; stored poses are exact.
+  - More poses fit in less space: the integers travel as zigzag varints in base64, each key
+    as the difference from the one before (lemur.encode_pack / decode_pack, lossless, tested
+    through JSON). The page only unpacks. Answer sizes measured: reference 0.52 MB, template
+    with one user animal 1.00 MB, 200 rows 1.41 MB (budget 1.5 MB, now tested at 200 rows).
+    The joint tracks in the answer are cut to hip, knee, ankle, toe (app.SCENE_POINTS).
+  - "Yours vs the lemur" draws the two animals in two stacked lanes on one scale, one zero
+    and one clock. Before, they stood on the same spot and one could hide the other.
+  - Each view has its own clip timeline, made in Python (simvideo.view_timelines). Close-up
+    and versus end when their own animals have settled, and the flight is slowed 2 times
+    (CLOSE_FLIGHT_SLOWDOWN, ILLUSTRATION of time only; printed in the tag). The three-models
+    view and the GIF/MP4 keep the shared real-time clock. In the GIF the close-up panel
+    therefore still waits after the force-limited landing; that was left as it is.
+  - Landing mark: "hip travelled 0.83 m"; the zero tick reads "0 (hip at take-off)"; the GIF
+    says "distances are measured at the hip". The feet land ahead of the mark by design.
+  - Tags of animals drawn on the same spot are merged ("Model B = Model A"). The second
+    animal's drawing note is the short form. The Model B tile no longer says "not
+    believable" when its force is under the 12 body-weight limit (same rule as the table).
+    The tag reads "slow motion x N until the last take-off" when several animals are shown.
+    The published bar names the species.
+- Uploads and server:
+  - .xlsx is read in streaming mode: at most 1000 sheet rows and 64 columns, stop at the
+    201st animal, and a workbook that unpacks to more than 8 MB is refused before parsing.
+    A 300,000-row sheet in a 200 KB file took about 19 s to refuse; now well under 2 s
+    (tested). ASSUMPTION: 8 MB unpacked is enough for 200 animals (they need under 1 MB).
+  - A workbook sent without its file name is recognised by its first bytes. A broken
+    workbook answers "not a valid .xlsx workbook" without Python class names. Control
+    characters and text-direction characters are removed from names.
+  - A request with an Origin header other than the server's own address gets 403, so another
+    web page cannot use the server. /api/video draws one video at a time: a second request
+    gets 429 with Retry-After instead of queueing; the last 3 GIFs are kept in memory. A 500
+    prints the reason (for example the missing file) in the terminal only.
+  - simvideo.ffmpeg_path() uses only the optional extra "video". An ffmpeg that happens to
+    be installed is no longer used, so a plain install never rewrites the committed
+    results/leap_simulator.mp4. With the extra installed, run_all rewrites it and its bytes
+    can differ between machines.
+- P6, the sentence that sets k = 3: re-read on 2026-12-14 at https://sicb.org/?p=34611
+  (leads to sicb.org/abstracts/the-kinetics-of-leaping-in-strepsirrhine-primates/; Franz,
+  Demes, Carlson). Word for word on the page: "Vertical peak forces do not exceed 3 times
+  weight force"; "Lemur catta (n=3) and Eulemur fulvus (n=3), performing running jumps of
+  0.5 – 2 m distances"; "a force plate at ground level and a raised platform of 0.5 m
+  height". Matches results/published_leaps.csv. Read by programs (this builder and two
+  independent checks), not by a person. The page gives no year. Wording corrected to what
+  the abstract supports: it covers take-off and landing and does not say whether the force
+  is whole-body or per limb pair (the "mean cannot exceed peak" reasoning needs whole-body);
+  "submaximal" is marked as this project's inference; "set by the experimenters" became
+  "task distances in a lab setup".
+- Tests replaced since commit f3ed973 (the design changed: every row is drawable now), with
+  their successors:
+  - test_leg_drawn_below_the_ground_is_not_drawable -> test_leg_that_used_to_fold_under_the_ground_is_drawn_above_it
+  - test_undrawable_leg_keeps_its_numbers -> test_odd_leg_keeps_its_numbers_and_is_still_drawn
+  - test_notes_say_diagram_and_not_a_maximum_force -> test_notes_say_illustration_and_not_a_maximum_force
+  - test_undrawable_row_is_not_animated (app) -> test_odd_leg_is_animated_in_a_labelled_tier
+  - test_caption_says_diagram_and_not_a_maximum_force -> test_caption_says_illustration_and_not_a_maximum_force
+  - test_mp4_only_with_an_existing_ffmpeg -> test_no_mp4_without_an_ffmpeg_program,
+    test_mp4_branches_without_a_real_ffmpeg, test_mp4_is_real_h264_video
+  Changed in this attempt: test_pack_round_trip_and_key_times (the key count is no longer
+  fixed at 72 / 54; it now checks the base grid plus added keys, and a new test bounds the
+  blend); the last line of test_no_mp4_without_an_ffmpeg_program (an installed ffmpeg is no
+  longer used: asked for by the check); two tests read the pack through decode_pack.
+- New ILLUSTRATION constants (none changes a number): CROUCH_GATE_P 0.04, KNEE_FWD_MIN
+  0.02 L, HIP_AHEAD_COST 400, SETTLE_JOIN_TOL 1e-9 L, blend_tol 0.002 / 0.005 L,
+  KEY_DEPTH_MAX 12, CLOSE_FLIGHT_SLOWDOWN 2.
+- Looked at (headless Chrome with a new scratch profile each time, and matplotlib frames):
+  a 12-frame contact sheet of the reference lemur and one of the 40/60/220 mm leg; close-up
+  at t = 0.5 and 1.0; versus at t = 0 and 0.6 for the template, and at five moments each for
+  two odd legs uploaded through the page; three models at t = 0 and 0.45; a 500 px wide
+  page; six frames of the GIF. A scripted run played the clip to its end and made one
+  recording (mp4); no console errors.
+- Found by running the suite on a fresh copy without the extras: run_all's line for the
+  missing .mp4 began with "SKIPPED", and test_rebuild_segment_table_identical_to_committed
+  requires that no line says SKIPPED. It passed here only because the extra is installed. The
+  line now begins "OPTIONAL, not written:" (the test is unchanged).
+- Not done, and why:
+  - SPEC.md M8 item 6 still does not list /api/video. SPEC is edited only on a user-ordered
+    amendment and none was given for this.
+  - The GIF's close-up panel still shares the three-model clock (see above).
+  - In the three-models view a small user animal is still small: both lanes share one scale
+    with a 9 m leap.
+- What a human still has not checked: the landmarks; the source page by eye; the page by
+  hand; Safari and Firefox; an .xlsx saved by Excel itself; colour contrast with a checker.

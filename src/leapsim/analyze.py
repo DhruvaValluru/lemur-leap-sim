@@ -27,6 +27,14 @@ from pathlib import Path
 from leapsim import experiments, kinematics, measure, reference, takeoff
 
 MAX_ROWS = 200
+MAX_SHEET_ROWS = 5 * MAX_ROWS    # physical rows of an .xlsx sheet that are looked at (blank ones included)
+MAX_SHEET_COLUMNS = 64
+# An .xlsx is a zip. One that unpacks to more than this is refused before anything is parsed
+# (200 animals need well under 1 MB; openpyxl scans a whole sheet that does not state its size).
+MAX_XLSX_UNPACKED_BYTES = 8 * 1024 * 1024
+XLSX_MAGIC = b"PK\x03\x04"
+# removed from names: control characters and the characters that reorder text on screen
+NAME_STRIP = re.compile("[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 MAX_NAME_CHARS = 100
 SEGMENT_RANGE_MM = measure.RANGE_MM      # (5.0, 250.0), the same rule as the measured animals
 MASS_RANGE_KG = (0.01, 100.0)
@@ -44,9 +52,6 @@ RESULT_COLUMNS = (
 )
 RESULTS_CSV_NAME = "leap_results.csv"
 FORMULA_STARTS = ("=", "+", "-", "@")     # a spreadsheet would run a cell that starts with one of these
-DRAW_CHECK_JOINTS = ("toe", "ankle", "knee")
-DRAW_CHECK_PUSHOFF, DRAW_CHECK_FLIGHT = 6, 8   # sampled instants per phase for the "can it be drawn" check
-DRAW_CHECK_TOL_M = 1e-9
 VIDEO_NAME = "leap_comparison.gif"
 
 
@@ -93,8 +98,9 @@ def read_table(source, filename=None):
     """Read an uploaded table into a DataFrame of text cells. Never writes anything.
 
     source: CSV text (str), raw bytes, or a pathlib.Path. filename: the upload's name, used
-    only to tell .csv from .xlsx when source is text or bytes. Excel (.xlsx) is accepted only
-    if openpyxl is already installed; .xls and other types are refused.
+    only to tell .csv from .xlsx when source is text or bytes (bytes that start like a zip
+    are read as .xlsx whatever the name). Excel (.xlsx) is accepted only if openpyxl is already
+    installed (optional extra "excel"); .xls and other types are refused.
     Raises ValidationError for an empty or unreadable file.
     """
     import pandas as pd
@@ -105,19 +111,12 @@ def read_table(source, filename=None):
             raise ValidationError(f"file not found: {source.name}")
         source = source.read_bytes()
     suffix = Path(filename).suffix.lower() if filename else ".csv"
+    if isinstance(source, (bytes, bytearray)) and bytes(source[:4]) == XLSX_MAGIC and suffix in (".csv", ".txt", ""):
+        suffix = ".xlsx"      # an Excel workbook sent without its file name
     if suffix == ".xlsx":
-        try:
-            import openpyxl  # noqa: F401
-        except ImportError:
-            raise ValidationError(
-                "Excel files are not supported here because openpyxl is not installed; "
-                "save the sheet as CSV and upload that") from None
         if isinstance(source, str):
             raise ValidationError("an .xlsx upload must be sent as bytes, not text")
-        try:
-            return pd.read_excel(io.BytesIO(source), dtype=str, keep_default_na=False, engine="openpyxl")
-        except Exception as exc:
-            raise ValidationError(f"could not read the Excel file: {type(exc).__name__}") from None
+        return _read_xlsx(bytes(source))
     if suffix not in (".csv", ".txt", ""):
         raise ValidationError(f"file type {suffix} is not supported; upload a .csv file")
     text = _decode(source) if isinstance(source, (bytes, bytearray)) else str(source)
@@ -138,6 +137,79 @@ def read_table(source, filename=None):
         raise ValidationError(f"could not read the file as CSV ({type(exc).__name__}): {exc}") from None
     df.attrs["decimal_comma"] = sep != ","    # a comma inside a cell can only be a decimal comma then
     return df
+
+
+def _sheet_text(value):
+    """One worksheet cell as text, the way the CSV reader would have delivered it."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, float) and value.is_integer() and abs(value) < 1e15:
+        return str(int(value))
+    return str(value)
+
+
+def _read_xlsx(data):
+    """First sheet of an .xlsx workbook as a DataFrame of text cells (row 1 = header).
+
+    Reads at most MAX_SHEET_ROWS rows and MAX_SHEET_COLUMNS columns in streaming mode and
+    stops as soon as there are more than MAX_ROWS data rows, so a huge sheet is refused
+    quickly instead of being loaded.
+    """
+    import zipfile
+
+    import pandas as pd
+
+    try:
+        import openpyxl
+    except ImportError:
+        raise ValidationError(
+            "Excel files are not supported here because openpyxl is not installed "
+            "(pip install -e '.[excel]' adds it); save the sheet as CSV and upload that") from None
+    bad = ValidationError("could not read the Excel file: it is not a valid .xlsx workbook; save the sheet as CSV "
+                          "and upload that")
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            unpacked = sum(info.file_size for info in z.infolist())
+    except (zipfile.BadZipFile, OSError, ValueError):
+        raise bad from None
+    if unpacked > MAX_XLSX_UNPACKED_BYTES:
+        raise ValidationError(f"the Excel file unpacks to more than {MAX_XLSX_UNPACKED_BYTES // (1024 * 1024)} MB; "
+                              "save the sheet as CSV and upload that")
+    rows, n_data = [], 0
+    try:
+        book = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        try:
+            sheet = book.worksheets[0]
+            for i, cells in enumerate(sheet.iter_rows(max_row=MAX_SHEET_ROWS + 1, max_col=MAX_SHEET_COLUMNS,
+                                                      values_only=True)):
+                if i >= MAX_SHEET_ROWS:
+                    raise ValidationError(f"the sheet has more than {MAX_SHEET_ROWS} rows; the limit is "
+                                          f"{MAX_ROWS} animals")
+                line = [_sheet_text(v) for v in cells]
+                if not rows:
+                    if not any(cell.strip() for cell in line):
+                        continue                      # blank rows above the header
+                elif any(cell.strip() for cell in line):
+                    n_data += 1
+                    if n_data > MAX_ROWS:
+                        raise ValidationError(f"the file has more than {MAX_ROWS} data rows; the limit is {MAX_ROWS}")
+                rows.append(line)
+        finally:
+            book.close()
+    except ValidationError:
+        raise
+    except Exception:
+        raise bad from None
+    if not rows:
+        raise ValidationError("the file is empty")
+    width = max(len(r) for r in rows)
+    while width > 1 and not any(len(r) >= width and r[width - 1].strip() for r in rows):
+        width -= 1                                    # drop columns that are empty in every row
+    rows = [(r + [""] * width)[:width] for r in rows]
+    header = [name.strip() or f"Unnamed: {j}" for j, name in enumerate(rows[0])]
+    return pd.DataFrame(rows[1:], columns=header, dtype=str)
 
 
 def _check_field_counts(text, sep):
@@ -254,7 +326,7 @@ def parse_rows(df):
     rows = []
     for n, rec in records:
         before = len(problems)
-        name = _cell(rec, "name") or f"row {n}"
+        name = NAME_STRIP.sub("", _cell(rec, "name")).strip() or f"row {n}"
         if len(name) > MAX_NAME_CHARS:
             problems.append(_problem(n, "name", f"is longer than {MAX_NAME_CHARS} characters"))
         mass = _checked(rec, "mass_kg", n, *MASS_RANGE_KG, "kg", problems, comma)
@@ -314,9 +386,10 @@ def honesty_notes(c=takeoff.C_CROUCH):
         reference.ONE_ANIMAL_NOTE,
         "Leg lengths of the measured animals come from landmarks placed by an AI model on CT images; "
         "no human has checked them.",
-        "The drawn body (trunk, head, arm, tail) and the way the leg folds are ILLUSTRATION ONLY and do not "
-        "change any number.",
-        reference.DIAGRAM_NOTE,
+        reference.FIGURE_NOTE + " ILLUSTRATION ONLY.",
+        "In the drawing the hip does not start c leg lengths from the toe: a knee needs room in front of the "
+        "hip, so the crouched hip sits behind and above the foot. It still travels exactly d = L(1 - c), and "
+        "no number changes. The settle after landing is illustration only (landing forces are not modelled).",
     ]
 
 
@@ -356,18 +429,9 @@ def analyze_table(df, c=takeoff.C_CROUCH):
         if r["segments_assumed"]:
             warnings.append("segments assumed: leg_length_mm was split into L1, L2, L3 using the reference "
                             "lemur's proportions (affects the drawing only, not the numbers).")
+        # every leg can be drawn: lemur.plan_leap always has a tier (the simplest is a labelled
+        # diagram), and the tier and its notes travel with the scene actor
         drawable = True
-        try:
-            # every model is drawn, so every model must fold, and no leg joint may be under the ground
-            for m in models.values():
-                fr = kinematics.leap_frames(r["L1_m"], r["L2_m"], r["L3_m"], r["mass_kg"], c, m["k"],
-                                            m["best_angle_rad"], n_pushoff=DRAW_CHECK_PUSHOFF, n_flight=DRAW_CHECK_FLIGHT)
-                if any(y < -DRAW_CHECK_TOL_M for name in DRAW_CHECK_JOINTS for _, y in fr["points"][name]):
-                    raise ValueError("a leg joint would be drawn below the ground")
-        except ValueError:
-            drawable = False
-            warnings.append("This leg cannot be drawn folded to the crouch with these segment proportions; "
-                            "the numbers are still valid.")
         out_rows.append(dict(
             r, rel_leg_length=r["L_m"] / r["mass_kg"] ** (1.0 / 3.0), d_m=models["A"]["d_m"], models=models,
             drawable=drawable, warnings=warnings))
@@ -387,7 +451,7 @@ def row_frames(row, c, times=None, ndigits=None, **kw):
     """Articulated frames for one analysed row: {model key: kinematics.leap_frames(...)}.
 
     row: one entry of analyze_table(...)["rows"] (or reference_leap()["animal"] merged with
-    its models). Raises ValueError if the row is not drawable.
+    its models). Every row is drawable; odd legs are drawn in a simpler, labelled tier.
     """
     return {
         key: kinematics.leap_frames(row["L1_m"], row["L2_m"], row["L3_m"], row["mass_kg"], c, m["k"],

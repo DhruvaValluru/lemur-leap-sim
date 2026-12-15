@@ -248,17 +248,43 @@ and body weights can be uploaded and analysed.
 1. One source of truth. All physics stays in leapsim.takeoff and
    leapsim.flight. Nothing is re-implemented elsewhere; the browser
    only draws frames that the Python side computed.
-2. src/leapsim/kinematics.py: one leap (L1, L2, L3, mass, c, k,
-   theta) as a time series of 2D points: toe (mt4), ankle, knee, hip,
-   plus a trunk, head, arm and tail attached at the hip.
-   Push-off: toe fixed on the ground; hip moves along the take-off
-   direction from c*L to L with constant acceleration, so its speed
-   at full extension is takeoff_speed(d, k, theta). Flight: the hip
-   follows the drag-free path that lands at leap_range_m. Leg joints
-   by inverse kinematics; every segment keeps its length in every
-   frame. Range is hip at landing minus hip at take-off (same height).
-   Body shape and leg-fold rule are named constants, fixed multiples
-   of L, labelled ILLUSTRATION ONLY; they change no number.
+2. src/leapsim/kinematics.py and src/leapsim/lemur.py: one leap (L1,
+   L2, L3, mass, c, k, theta) as a time series of 2D points and of
+   filled shapes (amended 2026-12-14, user-ordered: "fix it, make it
+   perfect", after the stick figure with its knee behind the hip).
+   solve_leap holds every number. lemur.plan_leap decides the drawing.
+   HARD CONSTRAINTS, each one a test:
+   - Model point = the HIP. In push-off it travels exactly d = L(1-c)
+     in a straight line along the take-off angle with constant
+     acceleration and reaches takeoff_speed(d, k, theta) at take-off.
+   - The toe (mt4) is fixed on the ground until take-off. The leg is
+     straight (hip-toe = L) at take-off.
+   - L1, L2, L3 are constant in every frame to 1e-9 (near and far leg).
+   - Flight: the hip follows the drag-free path; landing distance
+     equals leap_range_m. Nothing passes through the ground.
+   - Knee never hyper-extends; knee flexion <= 150 deg and ankle
+     flexion <= 145 deg; no pose jump between frames or at take-off.
+   The straight leg at take-off points along phi, steeper than theta
+   (chosen per animal), so the crouched hip is behind and above the
+   foot with the knee in front of it. The crouched hip-toe distance is
+   then L sqrt(1 + (1-c)^2 - 2(1-c) cos(phi - theta)), not c*L. The
+   drawing says so in one sentence; no number changes.
+   Tiers, so that every valid input is drawn and none crashes:
+   'anatomical' (all rules), 'adapted' (odd legs: all rules but the
+   joint limits, labelled), 'diagram' (straight leg, sliding foot:
+   all rules but the fixed toe, labelled).
+   After the landing instant a 0.18 s settle back into the crouch is
+   drawn. It is illustration only; landing forces are not modelled.
+   Body, arms, head, tail, far-side limbs, the leg-fold rule and the
+   settle are named constants, labelled ILLUSTRATION ONLY; they change
+   no number. A ringed tail is drawn for the reference ring-tailed
+   lemur only; user animals get a plain coat.
+   SINGLE SOURCE OF TRUTH FOR THE DRAWING: lemur.shapes(leap, t)
+   returns the ordered list of filled polygons (id, layer, stroke,
+   fill role, points in metres) of one frame. matplotlib (GIF, MP4)
+   and the browser canvas both paint that list by one painter rule
+   (per layer: stroke, then fill) and draw nothing else. lemur.pack
+   sends it as integers; reference + one user animal <= 1.5 MB.
 3. src/leapsim/reference.py: the reference leap. ONE measured animal,
    LCAT_6848 (Lemur catta) from results/segment_lengths.csv; not a
    population average; the only true lemur measured. "Realistic"
@@ -285,9 +311,15 @@ and body weights can be uploaded and analysed.
    (reference lemur force-limited leap beside Models A and B for the
    same animal, optionally a user row), one clock, ground line,
    distance axis from the take-off hip position, legend, caption with
-   the assumptions. results/leap_simulator.gif always;
-   results/leap_simulator.mp4 only if ffmpeg is already on the
-   machine (never installed). run_all regenerates the GIF.
+   the assumptions. Push-off in slow motion for the first 30 % of the
+   clip, then the flight in real time; clock and "slow motion x N" on
+   screen; 30 frames per second. results/leap_simulator.gif always.
+   results/leap_simulator.mp4 (H.264, yuv420p) when the optional extra
+   "video" (imageio-ffmpeg, from PyPI) is installed; without it
+   run_all still passes and says the mp4 was skipped. The mp4 is
+   regenerated but not compared byte for byte. Optional extras are
+   declared in pyproject.toml ([project.optional-dependencies]):
+   "video" = imageio-ffmpeg. No Homebrew, no system installs.
 6. src/leapsim/app.py and src/leapsim/web/: local page served by the
    Python standard library on 127.0.0.1 only (python -m leapsim.app).
    No new dependencies, nothing loaded from the internet. Reference
@@ -298,7 +330,8 @@ and body weights can be uploaded and analysed.
    /api/template. Body limit 2 MB, no path traversal, user text shown
    as text only, uploads never written to disk, JSON errors only.
 - Pass: full pytest passes here with 0 skipped and on a fresh clone
-  with only the scan-manifest tests skipped; python -m leapsim.app
+  with only the scan-manifest tests skipped (plus the real-mp4 tests
+  when the optional extra "video" is not installed); python -m leapsim.app
   serves the page and POSTing the template returns the committed
   numbers for the three measured animals; the video regenerates; no
   existing result CSV or landmark changes; every number shown traces

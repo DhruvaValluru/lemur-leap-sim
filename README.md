@@ -381,15 +381,51 @@ does not save what you upload.
 
 What the page does:
 
-- Plays an articulated leap of the reference lemur three times on one clock: the
-  force-limited leap, and what Models A and B predict for the same animal. Play, pause,
-  restart, a time slider, 0.25x and 1x speed.
-- Takes a CSV of your animals (file picker or drag and drop), or one animal typed into a
-  form, and returns a results table, a bar chart of leap distance, and a results CSV to
-  download. "Play" on a row draws that animal below the reference lemur.
+- Draws the same filled lemur as the video. Python sends the polygon list of every key pose
+  (`leapsim.lemur`); the page paints that list and blends two neighbouring poses in a
+  straight line so playback is smooth. Python stores as many poses as that blend needs (see
+  the measured figures below). The page works out no pose and no number of its own.
+- Three views: "Close-up" (the force-limited leap of one animal), "All three models" (the
+  force-limited leap beside Models A and B, same scale, same clock) and "Yours vs the lemur"
+  (your animal and the reference lemur in two lanes, one above the other, on one scale and
+  one clock, so neither hides the other).
+- Distances are measured at the hip: from the hip at take-off to the hip at landing. The
+  landing mark says "hip travelled". The feet and hands touch down ahead of that mark.
+- Player: Play/Pause, Restart, one frame back or forward, a slider to drag to any moment,
+  speed 0.1x, 0.25x or 1x. Keys: Space plays or pauses, the left and right arrows step one
+  frame (ten with Shift), Home goes to the start. The push-off is shown in slow motion. In
+  the close-up and in "Yours vs the lemur" the flight is slowed 2 times as well and the clip
+  ends when those animals have landed; "All three models" shows the flight in real time on
+  one clock. The tag at the top left of the picture always says which. With "reduce motion" set in the system the page
+  does not start playing by itself.
+- "Record video" records the picture as it plays once and downloads a `.mp4` or `.webm`
+  (whichever the browser can make). Where the browser cannot record, the button says so,
+  and the link next to it downloads the video that Python rendered instead: the reference
+  `.mp4` or GIF, or a GIF with your animal made on request.
+- Takes a table of your animals (file picker or drag and drop; CSV, or Excel `.xlsx` with
+  the optional extra below), or one animal typed into a form. It returns a sortable results
+  table with units in the headings, a bar chart of leap distance with the published lab
+  range, and a results CSV to download. "Play" on a row shows that animal beside the lemur.
+  A problem in the table is listed with its row and column.
 - Has a slider for the crouch fraction c (0.30 to 0.50); moving it recalculates everything.
-- The CSV format is in `EXTRA_ADDITIONS.md`, section H. A template with the three measured
+- Light and dark theme (button at the top right).
+- The table format is in `EXTRA_ADDITIONS.md`, section H. A template with the three measured
   animals is on the page and in `src/leapsim/web/template.csv`.
+
+Optional extras (neither is needed for the page or for `run_all`):
+
+```
+pip install -e '.[excel]'
+pip install -e '.[video]'
+```
+
+Run them in this folder. The package is not on PyPI and reads its tables from `results/`
+here, so the forms `pip install 'leapsim[excel]'` or `'leapsim[video]'` from somewhere else
+do not work.
+
+`excel` adds `openpyxl`, so `.xlsx` tables can be read; without it the page offers CSV only
+and an `.xlsx` upload is answered with "openpyxl is not installed; save the sheet as CSV".
+`video` adds `imageio-ffmpeg` for the `.mp4` (see below).
 
 The same analysis without the page:
 
@@ -399,9 +435,26 @@ python -m leapsim.analyze my_animals.csv --out my_results
 
 This writes `my_results/leap_results.csv` and `my_results/leap_comparison.gif`.
 
-`run_all` also writes `results/leap_simulator.gif` (the reference comparison as a video;
-an `.mp4` too, only if `ffmpeg` is already installed) and `results/leap_simulator_table.csv`
-(the template run through the same analysis).
+`run_all` also writes `results/leap_simulator.gif` (the reference comparison as a video)
+and `results/leap_simulator_table.csv` (the template run through the same analysis). With
+the optional extra `video` it also writes `results/leap_simulator.mp4` (H.264, plays in
+QuickTime and in browsers):
+
+```
+pip install -e '.[video]'
+```
+
+That installs `imageio-ffmpeg`, which carries its own `ffmpeg` program. Without it only the
+GIF is written and `run_all` says the `.mp4` was skipped; an `ffmpeg` that happens to be on
+the computer is not used, so a plain install leaves the committed `.mp4` alone. The `.mp4`
+holds the same frames as the GIF; its bytes depend on the `ffmpeg` build, so it is not
+compared byte for byte, and with the extra installed `run_all` may show it as changed in
+`git status`.
+
+The video shows all three leaps on one clock: slow motion until the last animal has taken
+off (the factor is printed on screen), then real time, at 30 frames per second. Its
+close-up panel shares that clock, so the force-limited lemur lands early and then waits;
+the page's own close-up view does not have that wait.
 
 ![Reference lemur: force-limited leap beside Models A and B](results/leap_simulator.gif)
 
@@ -429,28 +482,68 @@ Models A and B are far outside it.
   and *Eulemur fulvus* (n=3 each). The simulator uses it as the MEAN force along the
   take-off direction of a STANDING leap. Treat the result as an upper-bound style
   illustration for those lab jumps only (a mean force cannot be larger than the peak
-  force). It is not a limit on what the animal can do.
-- That force was seen in submaximal lab jumps. It is NOT the animal's maximum force, and
-  real ring-tailed lemurs can leap farther than the force-limited distance. The label on
-  the page says "lab-jump force, not a maximum".
-- The published 0.5 to 2 m are distances set by the experimenters, not maximum leaps.
+  force, if the published value is a whole-body force). It is not a limit on what the
+  animal can do.
+- What the abstract does not settle: it analyses take-off AND landing forces and compares
+  fore and hind limbs, and it does not say whether "3 times weight force" is for the whole
+  body or for one pair of limbs. This project reads it as a whole-body force.
+- That force was seen in what this project takes to be submaximal lab jumps. "Submaximal"
+  is an inference from running jumps of 0.5 to 2 m onto a raised platform; the abstract does
+  not use the word. It is NOT the animal's maximum force, and real ring-tailed lemurs can
+  leap farther than the force-limited distance. The label on the page says "lab-jump force,
+  not a maximum".
+- The published 0.5 to 2 m are the jump distances of that lab setup, not maximum leaps.
 - The model uses leg length and body mass only. Models A and B rest on the bushbaby
   calibration of 27 body weights of mean force, which is not believable (see Limits).
 - The leg lengths of the measured animals come from landmarks no human has checked.
-- The animal is a stick diagram, not a realistic lemur body. The drawn body (trunk, head,
-  arm, tail) and the way the leg folds are ILLUSTRATION ONLY
-  and change no number. During the push the folded leg is a diagram of the model, not an
-  anatomical crouch: the model puts the hip on a straight line from the toe along the
-  take-off direction.
-- The video is a GIF. The `.mp4` is written only on a machine that already has `ffmpeg`;
-  that path, and `.xlsx` upload (needs `openpyxl`), have never been run here and are
-  untested. The page offers `.xlsx` only when `openpyxl` is installed.
-- A leg whose proportions would put the knee or ankle under the ground in the drawing is
-  marked "cannot be drawn"; its numbers are still given.
-- The force sentence is recorded only in the committed `results/published_leaps.csv`; it
-  has not been re-checked against the source page by a person.
-- The page draws only. Every number and joint position is computed in Python
-  (`leapsim.takeoff`, `leapsim.flight`, `leapsim.kinematics`).
+- The animal in the video is an illustration. Only the hip path, the planted toe and the
+  three leg lengths come from the model. The body, arms, head, tail, far-side limbs and the
+  way the leg folds are drawn for clarity and change no number (`leapsim.lemur`, constants
+  marked ILLUSTRATION ONLY). They are keyframed drawing rules, not dynamics.
+- The model moves the HIP: exactly d = L(1 - c) in a straight line along the take-off
+  angle, with the toe planted and the leg straight at take-off. In the drawing the hip does
+  not start c leg lengths from the toe, because a knee needs room in front of the hip: for
+  the reference lemur it starts about 0.55 leg lengths away, not 0.40. The video says so
+  in one sentence. d and every number are unchanged.
+- The crouch is a half-squat (hip about half a leg length high). With the toe fixed, a
+  straight leg at take-off and a straight hip path of length d, a deeper crouch does not
+  exist.
+- The straight leg at take-off is about 28 degrees steeper than the take-off direction.
+- The knee straightens fast at the very end of the push, because the leg reaches full
+  length while the hip is still accelerating. Positions are continuous.
+- After the landing instant the animal settles back into a crouch. That part is
+  illustration only: landing forces are not modelled, and the landing mark and every number
+  stay at the model's landing instant.
+- Odd leg proportions that cannot be posed like an animal are still drawn, in a simpler
+  pose that is labelled on screen, and the label says which rule is given up. "Simplified
+  drawing" gives up the animal-like joint-angle range (and says so when the knee does not
+  sit in front of the hip); "diagram only" also gives up the planted toe. Both keep the
+  three leg lengths, the hip path and nothing under the ground. A leg is drawn as
+  "anatomical" only when its crouched knee is in front of and below the hip; a foot longer
+  than roughly a third of the leg cannot do that and gets the simplified drawing. Their
+  numbers are the same model numbers.
+- The page blends two neighbouring key poses in a straight line, so a frame between two
+  stored poses is not a pose Python computed. Measured by the tests for the reference lemur
+  and the three template animals: half-way between two stored poses no drawn point is more
+  than 0.002 leg lengths from the exact pose in the close-up animal (0.005 for the small
+  Model A and B animals), and a leg part is drawn at most 0.75 % short (1.5 % for the small
+  ones). The stored poses, the hip path at those poses and every number are exact. The GIF
+  and the MP4 do not blend: every frame is computed.
+- The toes swing from flat to in line with the foot within the first 5 % of a leg length of
+  height after take-off. In the fast Model A and B leaps that takes a few milliseconds.
+- The page has been looked at in a headless Chrome only (screenshots and a scripted run of
+  the controls, including one recording). Nobody has used it by hand in Safari or Firefox.
+- `.xlsx` upload is tested with a workbook written by `openpyxl` itself, not with a file
+  saved by Excel. The page offers `.xlsx` only when `openpyxl` is installed.
+- The force sentence was re-read on its source page on 2026-12-14
+  (https://sicb.org/?p=34611, which leads to the abstract "The kinetics of leaping in
+  strepsirrhine primates", Franz, Demes, Carlson). The page contains, word for word,
+  "Vertical peak forces do not exceed 3 times weight force" and "Lemur catta (n=3) and
+  Eulemur fulvus (n=3), performing running jumps of 0.5 – 2 m distances", with a force plate
+  at ground level and a raised platform of 0.5 m. This was read by programs (the builder
+  and two independent checks), not by a person. The page still gives no year.
+- The page draws only. Every number, joint position and polygon is computed in Python
+  (`leapsim.takeoff`, `leapsim.flight`, `leapsim.kinematics`, `leapsim.lemur`).
 
 ## How to run
 
@@ -477,13 +570,16 @@ A step-by-step guide for a newcomer, including the scans and re-doing the landma
   `results/published_leaps.csv`, the three experiment tables and figures
   (`results/exp1_swap`, `exp2_sensitivity`, `exp3_scatter`, `.csv` and `.png`),
   `results/leaps.gif`, `results/leaps.png`, `results/leap_simulator.gif` and
-  `results/leap_simulator_table.csv`. All of these are built from
+  `results/leap_simulator_table.csv` (and `results/leap_simulator.mp4`, only with the
+  optional extra `video`). All of these are built from
   `results/segment_lengths.csv`.
 - Needs the CT scans in `data/scans/`: only placing landmarks again and re-rendering the
   overlay images in `results/landmark_review/` (`scripts/lm_tool.py`). `run_all` never
   reads the scans. Everything else runs without them.
 - On a clone without the scans, 5 tests are skipped: the ones that read the voxel size
-  from each scan's `media-manifest-*.csv`, which arrives with the scan download.
+  from each scan's `media-manifest-*.csv`, which arrives with the scan download. Without the
+  optional extras more tests are skipped: 2 that write a real `.mp4` (extra `video`) and the
+  tests that build a real `.xlsx` workbook (extra `excel`). `pytest -rs` lists each reason.
 - No step uses the network.
 
 ### Getting the CT scans

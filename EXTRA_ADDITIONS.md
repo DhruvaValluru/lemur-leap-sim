@@ -56,9 +56,15 @@ You need `git` and Python 3.10 or newer (`pyproject.toml` says `>=3.10`).
    pytest
    ```
 
-**What you should see.** On a fresh clone without the scans:
-`573 passed, 5 skipped`. The 5 skipped tests are the ones that read the voxel size from each
-scan's `media-manifest-*.csv`, which only arrives with the scan download (section B).
+**What you should see.** On a fresh clone without the scans and without the optional
+extras: `699 passed, 12 skipped`. `pytest -rs` lists the reason for each skip:
+
+- 5 read the voxel size from each scan's `media-manifest-*.csv`, which only arrives with the
+  scan download (section B);
+- 2 write a real `.mp4` and need the optional extra `video`;
+- 5 build a real `.xlsx` workbook and need the optional extra `excel`.
+
+With both extras installed (section H) those 7 run as well: `706 passed, 5 skipped`.
 
 **Where the outputs land.** All in `results/`:
 
@@ -69,7 +75,11 @@ scan's `media-manifest-*.csv`, which only arrives with the scan download (sectio
 - `leap_simulator.gif`, `leap_simulator_table.csv` (the simulator, section H)
 
 After step 4 on a fresh clone, `git status` shows no changes: the rebuilt files are
-identical to the committed ones.
+identical to the committed ones. `results/leap_simulator.mp4` is committed too, but
+`run_all` writes it only when the optional extra `video` is installed; without the extra
+it prints a line starting `OPTIONAL, not written:` and leaves the file alone. An `ffmpeg`
+that happens to be on your computer is not used. With the extra installed the `.mp4` is rewritten, and because its bytes depend
+on the `ffmpeg` build, `git status` may then show that one file as changed.
 
 ---
 
@@ -166,8 +176,8 @@ Then run the tests again:
 pytest
 ```
 
-With all five scan folders in place the 5 voxel tests run and you should see `578 passed`
-with nothing skipped.
+With all five scan folders in place the 5 voxel tests run: `704 passed, 7 skipped` without
+the optional extras, `711 passed` with nothing skipped when both extras are installed.
 
 ---
 
@@ -388,7 +398,8 @@ Things to know before you try:
    ```
 
 With the landmarks unchanged, these three commands leave `git status` clean and the tests
-give `578 passed` (with scans) or `573 passed, 5 skipped` (without).
+give the counts of sections A and B (`711 passed` with scans and both optional extras;
+`699 passed, 12 skipped` with neither scans nor extras).
 
 If you did change a landmark, expect two things:
 
@@ -431,7 +442,7 @@ Only messages that exist in the code are listed.
 
 | What you see | Why | Fix |
 |--------------|-----|-----|
-| `5 skipped` in the pytest summary | The scan manifests are not there. `pytest -rs` shows the reason: `scan manifest absent for <folder>`. | Normal without scans. To run them, do section B. |
+| `5 skipped` (or `12 skipped`) in the pytest summary | The scan manifests are not there: `pytest -rs` shows `scan manifest absent for <folder>` 5 times. The other 7 need the optional extras (`could not import 'openpyxl'`, `needs the optional extra 'video'`). | Normal without scans and extras. To run them, do section B and install the extras (section H). |
 | `MISSING  data/scans/GMOH_3185/media-manifest-*.csv` (from `check_data.py`) | No manifest CSV directly inside that scan folder. | Move the `media-manifest-*.csv` from the download into `data/scans/GMOH_3185/`. |
 | `MISSING  data/scans/GMOH_3185/Media 000016940 - .../  [TIFF count = 0]` | The stack folder is absent, or its name does not start with `Media 000016940`. | Unpack the download so the folder is `data/scans/GMOH_3185/Media 000016940 - Full Body CTImageSeries Etc/`. |
 | `FileNotFoundError: no media-manifest-*.csv in data/scans/...` | A landmark command was run on a scan folder with no manifest. | Same as above. |
@@ -460,8 +471,19 @@ Needs only section A (steps 1 to 3). No scans, no internet.
    port is taken, use `python -m leapsim.app --port 0`. Add `--no-browser` to open the
    address yourself. Stop it with Ctrl+C. It listens on this computer only.
 
-2. On load the page plays the reference lemur (one measured ring-tailed lemur): the
-   force-limited leap beside Models A and B.
+2. On load the page plays the reference lemur (one measured ring-tailed lemur) in
+   close-up: the force-limited leap. The controls:
+
+   | Control | What it does |
+   |---------|--------------|
+   | Close-up / All three models / Yours vs the lemur | What is shown: one animal's force-limited leap; the three models on one scale; your animal and the lemur in two lanes, one above the other, on one scale and one clock (after you add an animal). |
+   | Restart, Play/Pause | Start again, or stop and go. Space does the same as Play/Pause. |
+   | -1 frame, +1 frame | Step one frame of the 30 per second clip. The left and right arrow keys do the same; with Shift they step ten. Home goes to the start. |
+   | The slider | Drag to any moment. The time is printed beside it and in the picture. |
+   | Speed 0.1x / 0.25x / 1x | Slows the whole clip. The push-off is already shown in slow motion. In the close-up and in "Yours vs the lemur" the flight is slowed 2 times too; "All three models" shows the flight in real time. The tag at the top left of the picture says which. |
+   | Record video | Records the picture while the clip plays once, then downloads a `.mp4` or `.webm`. Press again to stop early. If the browser cannot record, the button says so; use the "Rendered by Python" link beside it. |
+   | Show (All three models only) | Tick or untick each model. |
+   | Dark theme / Light theme | Switches the colours. |
 
 3. Make a CSV with one animal per row. Use "Download the template" on the page, or copy
    `src/leapsim/web/template.csv`. Header names are not case-sensitive.
@@ -482,21 +504,32 @@ Needs only section A (steps 1 to 3). No scans, no internet.
    my lemur,2.2,120,118,45
    ```
 
+   Distances on the page are measured at the hip: the landing mark reads "hip travelled";
+   the feet and hands touch down ahead of it.
+
    Limits: 200 rows, 2 MB. Comma, semicolon or tab separated; one separator in the whole
    file. UTF-8, Latin-1 and UTF-16 ("Unicode text") files are read. Numbers use a decimal
    point; a decimal comma (`2,76`) is read only in semicolon or tab files. A row with more
-   values than the header has columns is refused. Excel `.xlsx` works only if `openpyxl` is
-   already installed (not tested here; the page offers it only then); otherwise save the
-   sheet as CSV.
+   values than the header has columns is refused.
+
+   Excel: an `.xlsx` file with the same header row in its first sheet is read when the
+   optional extra is installed: `pip install -e '.[excel]'` (adds `openpyxl`). Without it
+   the page offers CSV only, and an `.xlsx` upload is answered with "openpyxl is not
+   installed; save the sheet as CSV and upload that". Old `.xls` files are not read. Only the
+   first 1000 rows and 64 columns of the sheet are looked at, and a workbook that unpacks
+   to more than 8 MB is refused.
 
 4. Choose the file or drop it on the box. Or type one animal into the form and press
    "Add and analyse".
 
-5. Read the results table and the bar chart. "Play" on a row draws that animal below the
-   reference lemur. "Download results CSV" saves the table (units are in the column names).
+5. Read the results table and the bar chart. Click a column heading to sort; "What the
+   columns mean" under the table explains each one. "Play" on a row shows that animal
+   beside the reference lemur. "Download results CSV" saves the table (units are in the column names).
    In that file a name starting with `=`, `+`, `-` or `@` gets a leading `'`, so a
-   spreadsheet shows it as text. A row flagged "cannot be drawn" has valid numbers; only
-   its drawing would put a leg joint under the ground.
+   spreadsheet shows it as text. Every row can be drawn; a leg with odd proportions (for
+   example a foot longer than about a third of the leg) gets a simpler drawing, and a note
+   under the picture says which drawing rule was given up. Its numbers are the same model
+   numbers.
 
 6. The crouch slider changes c between 0.30 and 0.50 and recalculates everything. c is an
    ASSUMPTION.
@@ -515,10 +548,34 @@ It writes `my_results/leap_results.csv` and `my_results/leap_comparison.gif` and
 line per animal.
 
 **What the numbers mean.** Three cases per animal: force-limited (mean push force of 3 body
-weights, from a published sentence, an ASSUMPTION; that force was seen in submaximal lab
-jumps and is not the animal's maximum, so real lemurs can leap farther), Model B and Model A (bushbaby
+weights, from a published sentence, an ASSUMPTION; that force was seen in lab jumps that
+this project takes to be submaximal and is not the animal's maximum, so real lemurs can leap farther), Model B and Model A (bushbaby
 calibration of 27 body weights, not believable, so their distances are too long). The model
-uses leg length and body mass only. The animal is a stick diagram, not a realistic lemur
-body. The drawn body and the way the leg folds are
-ILLUSTRATION ONLY. `README.md` ("Read this before trusting the simulator") has the full
-list.
+uses leg length and body mass only. The animal in the video is an illustration: only the
+hip path, the planted toe and the three leg lengths come from the model. The body, arms,
+head, tail and the way the leg folds are ILLUSTRATION ONLY and change no number.
+`README.md` ("Read this before trusting the simulator") has the full list.
+
+**A real video file.** Three ways:
+
+- On the page, press "Record video". The browser records what you see and downloads it.
+- `run_all` and the command above always write a GIF. To also get an `.mp4` (H.264),
+  install the optional extra once: `pip install -e '.[video]'`. It adds `imageio-ffmpeg`,
+  which carries its own `ffmpeg` program; nothing else is installed. An `ffmpeg` already
+  on the computer is not used.
+- The page's "Rendered by Python" link downloads `results/leap_simulator.mp4` (or the GIF),
+  and, with your own animal selected, a GIF of it beside the lemur (a few seconds to make).
+
+**Opening the page at a fixed moment (for screenshots).** Add these to the address; each
+is optional:
+
+| Parameter | Values | Effect |
+|-----------|--------|--------|
+| `t=` | 0 to 1 | Position in the clip of the view shown (0 = crouch, 0.3 = take-off of the slowest push-off in that view, 1 = end of that view's clip). The page does not play. |
+| `autoplay=` | `0` | Do not start playing. Without `t=` the last frame is shown. |
+| `demo=` | `template` or `invalid` | Loads the template table as if uploaded, or a small broken table to show the error list. |
+| `row=` | a row number | With `demo=template`: which row to draw (default: the first). |
+| `view=` | `closeup`, `models`, `versus` | Which view to show. `versus` needs `demo=template`. |
+| `theme=` | `light` or `dark` | Colours. Default: the system setting. |
+
+Example: `http://127.0.0.1:8765/?demo=template&row=3&view=versus&t=0.5&theme=dark`.

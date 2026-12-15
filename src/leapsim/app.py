@@ -10,12 +10,25 @@ Endpoints
   GET  /static/<name>  a file of the web/ folder (flat list, looked up by exact name)
   GET  /api/reference  ?c=0.40 -> reference lemur numbers, frames, notes
   GET  /api/template   example CSV (the measured animals, built from results/segment_lengths.csv)
-  POST /api/analyze    CSV bytes (?c=&filename=&frames_row=) or JSON {"csv" | "rows", "c",
-                       "filename", "frames_row"} -> results, frames for one row, results CSV
+  POST /api/analyze    CSV or .xlsx bytes (?c=&filename=&frames_row=) or JSON {"csv" | "rows", "c",
+                       "filename", "frames_row"} -> results, drawing for one row, results CSV
+  GET  /api/video      the Python-rendered comparison video of the reference lemur: the files
+                       results/leap_simulator.mp4 / .gif when they exist (?format=gif asks for the
+                       GIF); with ?c= other than the default, or without those files, a GIF made
+                       in memory
+  POST /api/video      same body as /api/analyze -> a GIF (made in memory) of the chosen row
+                       beside the reference lemur
+
+The drawing: every actor of a scene carries "drawing" = simvideo.actor_drawing(actor), the packed
+polygon list of leapsim.lemur (the same list the GIF and the MP4 paint) with the colour of every
+role for the light and the dark theme. The page paints that list and nothing else.
 
 Safety: request bodies over MAX_BODY_BYTES are refused (413); uploads are never written to
 disk; no shell is called; errors are JSON without a traceback; user text is returned as JSON
-data and the page inserts it with textContent only.
+data and the page inserts it with textContent only. A request that carries an Origin header
+other than this server's own address is refused (403), so another web page open in the browser
+cannot make this server work. Videos are rendered one at a time: a request that arrives while
+one is being drawn gets 429 instead of queueing, and the last few GIFs are kept in memory.
 Units in the JSON: m, kg, s, m/s, rad (degrees where the name ends in _deg).
 """
 
@@ -31,7 +44,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from leapsim import analyze, reference, simvideo, takeoff
+from leapsim import analyze, experiments, lemur, reference, simvideo, takeoff
 
 HOST = "127.0.0.1"           # never anything else
 DEFAULT_PORT = 8765
@@ -39,9 +52,18 @@ MAX_BODY_BYTES = 2 * 1024 * 1024
 DRAIN_BYTES = 16 * 1024 * 1024   # an oversize body is read and thrown away up to here, so the 413 arrives
 SOCKET_TIMEOUT_S = 20
 C_RANGE = (0.30, 0.50)       # the page's crouch slider; the API accepts the same range
-SCENE_FRAMES = 121           # frames sent to the page for one animation
+SCENE_FRAMES = 121           # entries of each clip-position -> time table sent to the page
+SCENE_POINTS = ("hip", "knee", "ankle", "toe")   # joint tracks kept in the answer (for checking; the page paints "drawing")
+GIF_CACHE_SIZE = 3           # in-memory GIFs kept, newest first
+RETRY_AFTER_S = 5            # sent with a 429
 SCENE_DIGITS = 5             # coordinates rounded to 0.01 mm to keep the JSON small
 WEB_DIR = Path(__file__).resolve().parent / "web"
+VIDEO_TYPES = {".mp4": "video/mp4", ".gif": "image/gif"}
+# lighter versions of simvideo.MODEL_COLOURS for lines and marks on the dark canvas (colour only)
+MODEL_COLOURS_DARK = {reference.FORCE_LIMITED: "#35c9a0", "B": "#56b4e9", "A": "#f28e4b"}
+_RENDER_LOCK = threading.Lock()   # matplotlib draws one video at a time
+_GIF_CACHE = {}                   # key -> GIF bytes (insertion order = age)
+_GIF_CACHE_LOCK = threading.Lock()
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
@@ -59,9 +81,10 @@ SECURITY_HEADERS = {
 class ApiError(Exception):
     """A request that is refused: HTTP status plus the JSON body to send."""
 
-    def __init__(self, status, message, problems=None):
+    def __init__(self, status, message, problems=None, headers=None):
         super().__init__(message)
         self.status = status
+        self.headers = headers or {}
         self.body = {"error": message,
                      "problems": problems or [{"row": None, "column": None, "message": message}]}
 
@@ -87,7 +110,15 @@ def parse_c(value):
 
 
 def scene_payload(c, user_row=None):
-    """simvideo.build_scene as rounded JSON-able data for the canvas (positions in m, times in s)."""
+    """simvideo.build_scene as rounded JSON-able data for the canvas (positions in m, times in s).
+
+    Each actor carries "drawing" (simvideo.actor_drawing: packed polygons + palettes) and
+    "points", the leg joints (SCENE_POINTS) at "times". The scene carries "timeline"
+    (simvideo.clip_timeline of all actors) with "times", the simulation time at SCENE_FRAMES
+    evenly spaced clip fractions, and "timelines" (simvideo.view_timelines), one per view of
+    the page, each with its own "times" table, so the page maps clip position to time by
+    table lookup only.
+    """
     scene = simvideo.build_scene(c=c, user_row=user_row, n_frames=SCENE_FRAMES)
 
     def rnd(x):
@@ -98,10 +129,27 @@ def scene_payload(c, user_row=None):
         b = {k: v for k, v in a.items() if k != "points"}
         if a["who"] == "user":
             b["name"] = str(user_row["name"])      # the raw text; the page shows it with textContent
-        b["points"] = {name: [[rnd(x), rnd(y)] for x, y in pts] for name, pts in a["points"].items()}
+        b["points"] = {name: [[rnd(x), rnd(y)] for x, y in a["points"][name]] for name in SCENE_POINTS}
+        b["drawing"] = simvideo.actor_drawing(a)
         actors.append(b)
+    timelines = {
+        name: dict(tl, times=[rnd(simvideo.clip_time(tl, i / (SCENE_FRAMES - 1))) for i in range(SCENE_FRAMES)])
+        for name, tl in scene["timelines"].items()}
     return dict(c=scene["c"], times=[rnd(t) for t in scene["times"]], t_max=scene["t_max"], actors=actors,
+                timeline=scene["timeline"], timelines=timelines,
+                settle_note=lemur.SETTLE_NOTE, line_per_L=lemur.LINE_PER_L,
+                line_px_range=[lemur.LINE_MIN_PX, lemur.LINE_MAX_PX],
                 caption=scene["caption"], user_row=None if user_row is None else user_row["row"])
+
+
+def prerendered():
+    """{suffix: path} of the reference video files that run_all wrote and that exist here."""
+    found = {}
+    for suffix, name in ((".mp4", simvideo.MP4_NAME), (".gif", simvideo.GIF_NAME)):
+        path = simvideo.RESULTS_DIR / name
+        if path.is_file():
+            found[suffix] = path
+    return found
 
 
 def limits():
@@ -116,8 +164,11 @@ def reference_payload(c):
     k_anchor, m_anchor = reference.anchor(c)
     return dict(c=c, reference=reference.reference_leap(c), scene=scene_payload(c),
                 notes=analyze.honesty_notes(c), k_anchor=k_anchor, m_anchor_kg=m_anchor,
+                k_peak_limit=experiments.K_PEAK_LIMIT,
                 model_keys=list(reference.MODEL_KEYS), model_labels=dict(reference.MODEL_LABELS),
-                model_short=dict(simvideo.SHORT), model_colours=dict(simvideo.MODEL_COLOURS), limits=limits())
+                model_short=dict(simvideo.SHORT), model_colours=dict(simvideo.MODEL_COLOURS),
+                model_colours_dark=dict(MODEL_COLOURS_DARK), limits=limits(),
+                video=sorted(suffix[1:] for suffix in prerendered()))
 
 
 def _rows_to_frame(rows):
@@ -145,8 +196,8 @@ def _rows_to_frame(rows):
     return pd.DataFrame([[line.get(col, "") for col in columns] for line in clean], columns=columns, dtype=str)
 
 
-def analyze_payload(body, content_type, query):
-    """Body of POST /api/analyze. Raises ApiError (400) for anything wrong with the input."""
+def _analysis(body, content_type, query):
+    """(result, c, chosen row or None) for the body of a POST. Raises ApiError (400) for bad input."""
     c, filename, frames_row = query.get("c"), query.get("filename"), query.get("frames_row")
     try:
         if content_type.split(";")[0].strip().lower() == "application/json":
@@ -183,10 +234,67 @@ def analyze_payload(body, content_type, query):
             raise ApiError(400, f"row {wanted} cannot be animated (no such row, or its leg cannot be drawn)")
     elif drawable:
         chosen = drawable[0]
+    return result, c, chosen
+
+
+def analyze_payload(body, content_type, query):
+    """Body of POST /api/analyze. Raises ApiError (400) for anything wrong with the input."""
+    result, c, chosen = _analysis(body, content_type, query)
     result["scene"] = scene_payload(c, chosen)
     result["results_csv"] = analyze.results_csv(result)
     result["limits"] = limits()
     return result
+
+
+def _gif(c, user_row=None):
+    """GIF bytes for (c, row): from the small cache, or rendered now. One render at a time;
+    a request that finds the renderer busy is refused with 429 instead of waiting in a queue."""
+    key = (round(float(c), 6),) + (() if user_row is None else tuple(
+        (str(user_row["name"]),) + tuple(float(user_row[k]) for k in ("mass_kg", "L1_m", "L2_m", "L3_m"))))
+    with _GIF_CACHE_LOCK:
+        if key in _GIF_CACHE:
+            _GIF_CACHE[key] = _GIF_CACHE.pop(key)      # newest again
+            return _GIF_CACHE[key]
+    if not _RENDER_LOCK.acquire(blocking=False):
+        raise ApiError(429, "a video is being drawn right now; try again in a few seconds",
+                       headers={"Retry-After": str(RETRY_AFTER_S)})
+    try:
+        data = simvideo.gif_bytes(c=c, user_row=user_row)
+    finally:
+        _RENDER_LOCK.release()
+    with _GIF_CACHE_LOCK:
+        _GIF_CACHE[key] = data
+        while len(_GIF_CACHE) > GIF_CACHE_SIZE:
+            _GIF_CACHE.pop(next(iter(_GIF_CACHE)))
+    return data
+
+
+def reference_video(query):
+    """(bytes, content type, file name) for GET /api/video.
+
+    The files run_all wrote are served as they are when the request is for the default crouch
+    fraction (the .mp4 first, unless ?format=gif). Otherwise a GIF is rendered in memory.
+    """
+    c = parse_c(query.get("c"))
+    wanted = (query.get("format") or "").lower()
+    if wanted not in ("", "mp4", "gif"):
+        raise ApiError(400, "format must be mp4 or gif")
+    files = prerendered() if c == takeoff.C_CROUCH else {}
+    for suffix in ((".gif",) if wanted == "gif" else (".mp4", ".gif")):
+        if suffix in files:
+            return files[suffix].read_bytes(), VIDEO_TYPES[suffix], files[suffix].name
+    if wanted == "mp4":
+        raise ApiError(404, "no .mp4 has been rendered here (python -m leapsim.run_all with the optional "
+                            "extra \"video\" writes it); ask for format=gif")
+    return _gif(c), VIDEO_TYPES[".gif"], f"leap_simulator_c{c:.2f}.gif"
+
+
+def row_video(body, content_type, query):
+    """(bytes, content type, file name) for POST /api/video: a GIF of the chosen row beside the reference."""
+    _, c, chosen = _analysis(body, content_type, query)
+    if chosen is None:
+        raise ApiError(400, "no row to animate")
+    return _gif(c, chosen), VIDEO_TYPES[".gif"], f"leap_row{chosen['row']}_c{c:.2f}.gif"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -214,9 +322,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def _json(self, status, payload, close=False):
-        body = json.dumps(payload, allow_nan=False).encode("utf-8")
-        self._send(status, body, "application/json; charset=utf-8", close)
+    def _json(self, status, payload, close=False, extra=None):
+        body = json.dumps(payload, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        self._send(status, body, "application/json; charset=utf-8", close, extra)
 
     def _error(self, status, message, close=False):
         self._json(status, ApiError(status, message).body, close)
@@ -239,17 +347,29 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         return host in {f"127.0.0.1:{port}", f"localhost:{port}"}
 
+    def _origin_ok(self):
+        """A browser names the page a request comes from in Origin. Only this server's own page
+        may ask; tools that send no Origin (curl, the tests) are not browsers and are allowed."""
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return True
+        port = self.server.server_address[1]
+        return origin.strip().lower() in {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
+
     def _guarded(self, work):
         try:
             if not self._host_ok():
                 return self._error(403, "this server only answers requests for 127.0.0.1", close=True)
+            if not self._origin_ok():
+                return self._error(403, "this server only answers its own page", close=True)
             work()
         except ApiError as exc:
-            self._json(exc.status, exc.body)
+            self._json(exc.status, exc.body, close=exc.status == 429, extra=exc.headers)
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             self.close_connection = True
-        except Exception as exc:   # never a traceback to the browser
-            print(f"leapsim.app: internal error ({type(exc).__name__})", file=sys.stderr)
+        except Exception as exc:   # never a traceback to the browser; the terminal gets the reason
+            detail = str(exc).replace("\n", " ")[:300]
+            print(f"leapsim.app: internal error ({type(exc).__name__}: {detail})", file=sys.stderr)
             try:
                 self._error(500, "internal error; see the terminal that runs leapsim.app", close=True)
             except OSError:
@@ -276,6 +396,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/template":
             return self._send(200, analyze.template_csv().encode("utf-8"), CONTENT_TYPES[".csv"],
                               extra={"Content-Disposition": 'attachment; filename="leap_template.csv"'})
+        if path == "/api/video":
+            body, kind, name = reference_video(query)
+            return self._send(200, body, kind, extra={"Content-Disposition": f'attachment; filename="{name}"'})
         self._error(404, "not found")
 
     def _static(self, name):
@@ -291,7 +414,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self):
         url = urlsplit(self.path)
-        if url.path != "/api/analyze":
+        if url.path not in ("/api/analyze", "/api/video"):
             return self._error(404, "not found", close=True)
         raw = self.headers.get("Content-Length")
         raw = "" if raw is None else raw.strip()
@@ -311,7 +434,11 @@ class Handler(BaseHTTPRequestHandler):
         if len(body) != length:
             return self._error(400, "the request body was cut short", close=True)
         query = {k: v[-1] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
-        self._json(200, analyze_payload(body, self.headers.get("Content-Type") or "", query))
+        content_type = self.headers.get("Content-Type") or ""
+        if url.path == "/api/video":
+            data, kind, name = row_video(body, content_type, query)
+            return self._send(200, data, kind, extra={"Content-Disposition": f'attachment; filename="{name}"'})
+        self._json(200, analyze_payload(body, content_type, query))
 
     def _refuse(self):
         self._guarded(lambda: self._error(405, "method not allowed", close=True))

@@ -9,6 +9,12 @@ description = "Lemur leap simulator: leg length and body mass vs leaping ability
 requires-python = ">=3.10"
 dependencies = ["numpy", "scipy", "pandas", "matplotlib", "pytest"]
 
+[project.optional-dependencies]
+# video: writes results/leap_simulator.mp4 (H.264); without it only the GIF is written
+video = ["imageio-ffmpeg"]
+# excel: lets the upload and the command line read .xlsx tables; without it only CSV is read
+excel = ["openpyxl"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

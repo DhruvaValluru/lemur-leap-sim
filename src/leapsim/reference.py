@@ -13,10 +13,15 @@ What this is, plainly:
   - ASSUMPTION (see FORCE_ASSUMPTION): a published VERTICAL PEAK force, measured in RUNNING
     jumps and pooled over two species, is used as the model's MEAN force along the take-off
     direction for a STANDING leap. The result is an upper-bound style illustration for those
-    lab jumps only (a mean force cannot be larger than the peak force). It is not a limit on
-    what the animal can do and not a measurement. The published force was seen in submaximal
-    lab jumps: it is NOT the animal's maximum force, and real ring-tailed lemurs can leap
+    lab jumps only (a mean force cannot be larger than the peak force, if the published value
+    is a whole-body force). It is not a limit on what the animal can do and not a measurement.
+    The abstract covers take-off AND landing forces and compares fore and hind limbs; it does
+    not say whether "3 times weight force" is whole-body or per limb pair. "Submaximal" is this
+    project's reading of running jumps of 0.5-2 m onto a platform; the abstract does not use
+    the word. The force is NOT the animal's maximum, and real ring-tailed lemurs can leap
     farther.
+  - The sentence was re-read on its source page on 2026-12-14 (machine-read by the builder
+    and by two independent checkers; not by a person). See PROGRESS.md.
 
 No number is typed here: lengths and mass come from results/segment_lengths.csv, the force
 multiple and the published distance range from results/published_leaps.csv.
@@ -44,19 +49,23 @@ ONE_ANIMAL_NOTE = (
     "true lemur measured in this project."
 )
 FORCE_NOT_MAX_NOTE = (
-    "That force was seen in submaximal lab jumps; it is not the animal's maximum force, and real "
-    "ring-tailed lemurs can leap farther than this."
+    "That force was seen in what this project takes to be submaximal lab jumps (an inference: the "
+    "abstract does not use the word); it is not the animal's maximum force, and real ring-tailed "
+    "lemurs can leap farther than this."
 )
 FORCE_ASSUMPTION = (
     "ASSUMPTION: the published VERTICAL PEAK force for RUNNING jumps (two species pooled) is used "
     "as the model's MEAN force along the take-off direction for a STANDING leap. This is an "
     "upper-bound style illustration for those lab jumps only (a mean force cannot be larger than "
-    "the peak force). It is not a limit on what the animal can do and not a measurement. "
+    "the peak force, if the published value is a whole-body force: the abstract covers take-off "
+    "and landing and does not say whether it is whole-body or per limb). It is not a limit on what "
+    "the animal can do and not a measurement. "
     + FORCE_NOT_MAX_NOTE
 )
-DIAGRAM_NOTE = (
-    "The animal is a stick diagram, not a realistic lemur body; the folded leg during the push is a "
-    "diagram of the model, not an anatomical crouch."
+FIGURE_NOTE = (
+    "The animal is an illustration: only the hip path, the planted toe and the three leg lengths come "
+    "from the model; the body, arms, head, tail and the way the leg folds are drawn for clarity and "
+    "change no number."
 )
 
 

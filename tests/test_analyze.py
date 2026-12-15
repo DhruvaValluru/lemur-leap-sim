@@ -240,12 +240,16 @@ def test_bad_crouch_fraction():
     assert analyze.analyze_source(GOOD, "0.35")["c"] == 0.35
 
 
-def test_undrawable_leg_keeps_its_numbers():
+def test_odd_leg_keeps_its_numbers_and_is_still_drawn():
+    """A thigh too long to fold used to be 'not drawable'; now it gets a simpler, labelled drawing."""
     r = analyze.analyze_source("name,mass_kg,L1_mm,L2_mm,L3_mm\nodd,1,250,5,5\n")["rows"][0]
-    assert r["drawable"] is False and any("cannot be drawn" in w for w in r["warnings"])
+    assert r["drawable"] is True and not any("cannot be drawn" in w for w in r["warnings"])
     assert r["models"]["force_limited"]["max_range_m"] > 0
-    with pytest.raises(ValueError):
-        analyze.row_frames(r, 0.40)
+    frames = analyze.row_frames(r, 0.40, n_pushoff=6, n_flight=8)
+    for key, fr in frames.items():
+        assert fr["meta"]["tier"] in ("adapted", "diagram") and fr["meta"]["notes"]
+        assert fr["meta"]["range_m"] == pytest.approx(r["models"][key]["max_range_m"], rel=1e-12)
+        assert all(y >= -1e-12 for pts in fr["points"].values() for _, y in pts)
 
 
 def test_row_frames_agree_with_the_table():
@@ -298,13 +302,17 @@ def test_cli_reports_validation_errors(tmp_path, capsys):
 
 # --- regression tests for the M8 check findings (attempt 3) -------------------------------------
 
-def test_leg_drawn_below_the_ground_is_not_drawable():
-    """Proportions that fold the knee under the ground are flagged; the numbers stay."""
+def test_leg_that_used_to_fold_under_the_ground_is_drawn_above_it():
+    """These proportions put the knee under the ground in the old stick drawing; nothing is under it now."""
     r = analyze.analyze_source("name,mass_kg,L1_mm,L2_mm,L3_mm\nlongthigh,4.78,248.5,90.2,25.0\n", 0.37)["rows"][0]
-    fr = kinematics.leap_frames(r["L1_m"], r["L2_m"], r["L3_m"], r["mass_kg"], 0.37, r["models"]["A"]["k"],
-                                r["models"]["A"]["best_angle_rad"])
-    assert fr["points"]["knee"][0][1] < -0.01            # the drawing really is under the ground
-    assert r["drawable"] is False and any("cannot be drawn" in w for w in r["warnings"])
+    assert r["drawable"] is True and not any("cannot be drawn" in w for w in r["warnings"])
+    for key, m in r["models"].items():
+        fr = kinematics.leap_frames(r["L1_m"], r["L2_m"], r["L3_m"], r["mass_kg"], 0.37, m["k"], m["best_angle_rad"],
+                                    n_pushoff=30, n_flight=60)
+        assert all(y >= -1e-12 for pts in fr["points"].values() for _, y in pts)
+        assert all(y >= 0.0 for frame in fr["shapes"] for s in frame if s["id"] != "shadow" for _, y in s["points"])
+        assert fr["meta"]["tier"] in ("anatomical", "adapted", "diagram")
+        assert fr["points"]["toe"][0] == [0.0, 0.0] or fr["meta"]["tier"] == "diagram"
     assert r["models"]["force_limited"]["max_range_m"] > 0
     for good in analyze.analyze_source(analyze.template_csv())["rows"]:
         assert good["drawable"] is True
@@ -377,8 +385,11 @@ def test_results_csv_does_not_start_a_cell_with_a_formula(name):
     assert analyze.results_frame(plain).loc[0, "name"] == "a-b=c"
 
 
-def test_notes_say_diagram_and_not_a_maximum_force():
+def test_notes_say_illustration_and_not_a_maximum_force():
     notes = " ".join(analyze.honesty_notes(0.40))
-    for word in ("stick diagram", "not a realistic lemur body", "not an anatomical crouch", "submaximal lab jumps",
-                 "not the animal's maximum force", "can leap farther"):
+    for word in ("The animal is an illustration", "only the hip path, the planted toe and the three leg lengths",
+                 "change no number", "a knee needs room in front of the hip", "exactly d = L(1 - c)",
+                 "landing forces are not modelled", "submaximal lab jumps", "not the animal's maximum force",
+                 "can leap farther"):
         assert word in notes, word
+    assert "stick diagram" not in notes

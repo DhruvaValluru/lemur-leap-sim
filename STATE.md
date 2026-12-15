@@ -1,10 +1,10 @@
 # State
 
 ## Now
-Milestone: done
-Attempt: -
+Milestone: M8 (attempt 7 awaiting check)
+Attempt: 7
 Last good commit: see git log
-Passed: M0-M7 (M2 and later for 3 of 5 animals)
+Passed: M0-M7 (M2 and later for 3 of 5 animals); M8 attempts 5-7 not yet passed by a checker
 
 ## Attempts
 (one line per builder run)
@@ -29,12 +29,15 @@ M8 a1 | Python core: kinematics (IK leap frames), reference (force-limited LCAT,
 M8 a2 | stdlib http.server app on 127.0.0.1 + web/ page (canvas draws Python frames), package data, README Simulator + guide section H, results/leap_simulator_table.csv in run_all | tests 578/578 here, 0 skipped; 573 + 5 skipped on a fresh-clone copy | DONE, uncommitted
 M8 a3 | fixes for the check findings: below-ground legs not drawable, shifted-column/UTF-16/decimal-comma/number parsing, 400 instead of 500, JSON server errors, request queue + close-up lane on the page, "not a maximum force" and "stick diagram" notes in every output | tests 641/641 here, 0 skipped | DONE, committed locally (not pushed)
 M8 a4 | second-check fixes: "upper-bound" wording scoped to the lab jumps only (code, GIF caption, README) + regression test; stick diagram, mp4/xlsx and source-sentence check left open for the user | tests 642/642 here, 0 skipped | DONE, committed locally (not pushed)
+M8 a5 | filled lemur from one Python shape list (lemur.py: hip is the model point, phi > theta crouch, 3 tiers, settle), simvideo repaint + slow-motion timeline, real H.264 mp4 via optional extra imageio-ffmpeg, SPEC M8 amended | tests 680/680 here, 0 skipped | DONE for P1, P2, P3a, uncommitted; page still draws the old stick figure (next builder)
+M8 a6 | page paints the Python shape list (pack + linear blend), player/views/keys/themes, Record video + /api/video, optional extra excel + real .xlsx test, headless Chrome screenshots and scripted run | tests 696/696, 0 skipped | DONE for P1 (browser), P3b, P4, P5, uncommitted; P6 (source sentence) still open
+M8 a7 | fixes for the first check of attempts 5-6: anatomical tier requires the knee in front of the hip (else labelled adapted), foot-flip pop and settle jump removed, adaptive key poses with a tested blend bound + compact wire form, versus in two lanes, per-view timelines (flight x2 in close-up), "hip travelled" mark, streaming .xlsx with caps, Origin check + 429 + GIF cache, ffmpeg only from the extra, P6 sentence re-read on the source page (by programs), docs and counts corrected | tests 711/711 here, 0 skipped; 699 + 12 skipped on a fresh copy without scans or extras | DONE, one local commit, not pushed; awaiting check
 
 ## Lessons
 (max 8, carried into every builder prompt)
 - Edit SPEC.md only when the prompt carries a user-ordered amendment; record assumptions in PROGRESS.md.
 - When a required input does not exist as specified, stop and report options; never guess.
-- Use .venv/bin/python for every command; report the skipped count (a fresh clone skips only the 5 manifest voxel tests).
+- Use .venv/bin/python for every command; report the skipped count (a fresh clone skips the 5 manifest voxel tests, plus 2 mp4 and 5 xlsx tests without the optional extras).
 - Only leapsim/landmarking.py reads TIFFs, always downsampled or cropped.
 - Never invent a coordinate; an unclear joint means BLOCKED for that animal.
 - Never invent a measurement, citation or licence statement: blocked animals get empty rows; a number or licence needs a page or file you opened.

@@ -11,48 +11,82 @@
 <a class="skip" href="#your-animals">Skip to your animals</a>
 
 <header class="top">
-  <p class="eyebrow">leapsim, running on this computer only</p>
-  <h1>Lemur leap simulator</h1>
-  <p class="lede">Give a leg length and a body mass, and this page shows how far the project's leap model says
-  that animal can jump, drawn beside one measured ring-tailed lemur. Everything is computed on this computer;
-  your file is not saved and is not sent anywhere.</p>
+  <div class="top-text">
+    <p class="eyebrow">leapsim, running on this computer only</p>
+    <h1>Lemur leap simulator</h1>
+    <p class="lede">Watch one measured ring-tailed lemur leap as the project's model predicts, then add your own
+      animal's leg length and body mass to see it leap beside the lemur. Nothing you upload is saved or sent anywhere.</p>
+  </div>
+  <button type="button" id="theme" class="btn quiet" aria-pressed="false">Dark theme</button>
 </header>
 
 <main>
-  <section class="panel" aria-labelledby="sim-title">
-    <div class="panel-head">
-      <h2 id="sim-title">The leap, side by side</h2>
-      <p id="sim-sub" class="sub">Loading the reference lemur…</p>
+  <section class="panel sim" aria-labelledby="sim-title">
+    <div class="panel-head split">
+      <div>
+        <h2 id="sim-title">Watch the leap</h2>
+        <p id="sim-sub" class="sub">Loading the reference lemur…</p>
+      </div>
+      <fieldset class="seg tabs" id="views">
+        <legend class="visually-hidden">What to show</legend>
+        <label><input type="radio" name="view" value="closeup" checked> <span>Close-up</span></label>
+        <label><input type="radio" name="view" value="models"> <span>All three models</span></label>
+        <label><input type="radio" name="view" value="versus" disabled> <span>Yours vs the lemur</span></label>
+      </fieldset>
     </div>
 
     <div class="stage" id="stage">
-      <canvas id="leap" role="img" aria-label="Animation of the leaps. The same numbers are in the summary and the results table."></canvas>
+      <canvas id="leap" role="img" aria-label="Animation of the leap. The same numbers are in the summary below and in the results table."></canvas>
     </div>
 
-    <div class="controls" role="group" aria-label="Animation controls">
-      <button type="button" id="play" class="btn primary">Play</button>
-      <button type="button" id="restart" class="btn">Restart</button>
-      <label class="field inline grow" for="scrub">
-        <span>Time</span>
-        <input type="range" id="scrub" min="0" max="1" step="1" value="0">
+    <div class="player" role="group" aria-label="Player">
+      <div class="transport">
+        <button type="button" id="restart" class="btn">Restart</button>
+        <button type="button" id="step-back" class="btn" aria-label="Step one frame back">−1 frame</button>
+        <button type="button" id="play" class="btn primary">Play</button>
+        <button type="button" id="step-forward" class="btn" aria-label="Step one frame forward">+1 frame</button>
+      </div>
+      <label class="scrub" for="scrub">
+        <span class="visually-hidden">Position in the clip</span>
+        <input type="range" id="scrub" min="0" max="1000" step="1" value="0">
         <output id="clock" for="scrub">t = 0.000 s</output>
       </label>
-      <fieldset class="seg">
+      <fieldset class="seg" id="speeds">
         <legend>Speed</legend>
+        <label><input type="radio" name="speed" value="0.1"> <span>0.1x</span></label>
         <label><input type="radio" name="speed" value="0.25" checked> <span>0.25x</span></label>
         <label><input type="radio" name="speed" value="1"> <span>1x</span></label>
       </fieldset>
-      <label class="check"><input type="checkbox" id="same-scale" checked> <span>Same scale for both animals</span></label>
-      <label class="check"><input type="checkbox" id="closeup" checked> <span>Close-up of the force-limited leap</span></label>
+      <button type="button" id="record" class="btn">Record video</button>
     </div>
 
-    <fieldset class="legend" id="legend">
-      <legend>Show</legend>
-    </fieldset>
+    <div class="under-player">
+      <p class="keys" id="keys"><kbd>Space</kbd> play or pause <kbd>←</kbd> <kbd>→</kbd> one frame
+        <kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd> ten frames <kbd>Home</kbd> restart</p>
+      <fieldset class="legend" id="legend" hidden>
+        <legend>Show</legend>
+      </fieldset>
+      <fieldset class="seg" id="focus" hidden>
+        <legend>Close-up of</legend>
+        <label><input type="radio" name="focus" value="reference" checked> <span>The lemur</span></label>
+        <label><input type="radio" name="focus" value="user"> <span>Your animal</span></label>
+      </fieldset>
+    </div>
+
+    <div class="rec" id="rec">
+      <p id="rec-status" class="rec-status" role="status"></p>
+      <p class="rec-files" id="rec-files"></p>
+    </div>
+
+    <p class="drawing-note" id="drawing-note"></p>
 
     <div class="tiles" id="tiles" aria-live="polite"></div>
     <p class="published" id="published"></p>
-    <ul class="caption" id="caption"></ul>
+
+    <div class="explain" aria-labelledby="explain-title">
+      <h3 id="explain-title">What am I looking at?</h3>
+      <ol id="explain"></ol>
+    </div>
   </section>
 
   <div class="columns">
@@ -62,11 +96,11 @@
         <p class="sub">Upload a table, or type one animal in. Lengths in millimetres, mass in kilograms.</p>
       </div>
 
-      <div class="drop" id="drop">
+      <div class="drop" id="drop" data-state="idle">
         <input type="file" id="file" class="visually-hidden" accept=".csv,.txt,text/csv">
         <label for="file" class="drop-label">
           <strong id="file-what">Choose a CSV file</strong>
-          <span>or drop it here</span>
+          <span id="drop-sub">or drop it here</span>
         </label>
         <p class="hint" id="limits-hint"></p>
       </div>
@@ -75,14 +109,10 @@
         toe) or <code>leg_length_mm</code> (the total).
         <a href="/api/template" download="leap_template.csv">Download the template</a> with the measured animals as examples.</p>
 
-      <div class="field slider">
-        <label for="crouch">Crouch fraction c <span class="tag">assumption</span></label>
-        <div class="slider-row">
-          <input type="range" id="crouch" min="0.30" max="0.50" step="0.01" value="0.40" aria-describedby="crouch-help">
-          <output id="crouch-out" for="crouch">0.40</output>
-        </div>
-        <p class="hint" id="crouch-help">How folded the leg is before the push: crouched hip-to-toe distance as a
-          fraction of leg length. Nobody measured it for these animals. Moving it recalculates everything.</p>
+      <p class="status" id="status" role="status"></p>
+      <div class="errors" id="errors" role="alert" hidden>
+        <h3 id="errors-title">The table could not be used</h3>
+        <ul id="error-list"></ul>
       </div>
 
       <form id="manual" novalidate>
@@ -92,9 +122,9 @@
           <label class="field"><span>Body mass (kg)</span><input type="text" inputmode="decimal" id="m-mass" autocomplete="off"></label>
         </div>
         <div class="grid3">
-          <label class="field"><span>L1 hip-knee (mm)</span><input type="text" inputmode="decimal" id="m-l1" autocomplete="off"></label>
-          <label class="field"><span>L2 knee-ankle (mm)</span><input type="text" inputmode="decimal" id="m-l2" autocomplete="off"></label>
-          <label class="field"><span>L3 ankle-toe (mm)</span><input type="text" inputmode="decimal" id="m-l3" autocomplete="off"></label>
+          <label class="field"><span>L1 hip to knee (mm)</span><input type="text" inputmode="decimal" id="m-l1" autocomplete="off"></label>
+          <label class="field"><span>L2 knee to ankle (mm)</span><input type="text" inputmode="decimal" id="m-l2" autocomplete="off"></label>
+          <label class="field"><span>L3 ankle to toe (mm)</span><input type="text" inputmode="decimal" id="m-l3" autocomplete="off"></label>
         </div>
         <label class="field"><span>or total leg length (mm), if you do not have the three parts</span>
           <input type="text" inputmode="decimal" id="m-total" autocomplete="off"></label>
@@ -104,10 +134,14 @@
         </div>
       </form>
 
-      <p class="status" id="status" role="status"></p>
-      <div class="errors" id="errors" role="alert" hidden>
-        <h3>The table could not be used</h3>
-        <ul id="error-list"></ul>
+      <div class="field slider">
+        <label for="crouch">Crouch fraction c <span class="tag">assumption</span></label>
+        <div class="slider-row">
+          <input type="range" id="crouch" min="0.30" max="0.50" step="0.01" value="0.40" aria-describedby="crouch-help">
+          <output id="crouch-out" for="crouch">0.40</output>
+        </div>
+        <p class="hint" id="crouch-help">How folded the leg is before the push, as a fraction of leg length.
+          Nobody measured it for these animals. Moving it recalculates everything.</p>
       </div>
     </section>
 
@@ -133,6 +167,10 @@
       <table id="table"></table>
     </div>
     <ul class="row-warnings" id="row-warnings"></ul>
+    <details class="col-help">
+      <summary>What the columns mean</summary>
+      <dl id="col-help"></dl>
+    </details>
     <h3 id="bars-title">Leap distance by model</h3>
     <p class="hint" id="bars-hint"></p>
     <div class="stage bars-stage">

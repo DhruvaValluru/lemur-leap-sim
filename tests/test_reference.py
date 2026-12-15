@@ -158,4 +158,8 @@ def test_upper_bound_wording_is_scoped_to_the_lab_jumps():
     assert "not a measurement" in text
     assert "upper-bound style illustration of those lab jumps" not in text
     assert text.index("upper-bound") < text.index("not a limit on what the animal can do")
-    assert "stick diagram" in reference.DIAGRAM_NOTE and "not an anatomical crouch" in reference.DIAGRAM_NOTE
+    assert reference.FIGURE_NOTE == (
+        "The animal is an illustration: only the hip path, the planted toe and the three leg lengths come "
+        "from the model; the body, arms, head, tail and the way the leg folds are drawn for clarity and "
+        "change no number.")
+    assert not hasattr(reference, "DIAGRAM_NOTE")        # the stick-diagram wording is gone with the stick figure
