@@ -88,7 +88,7 @@ def test_mp4_is_optional_and_never_byte_compared(tmp_path, capsys, monkeypatch):
 
 
 @pytest.mark.skipif(__import__("leapsim.simvideo").simvideo.ffmpeg_path() is None,
-                    reason="needs the optional extra 'video' (imageio-ffmpeg) or an ffmpeg program")
+                    reason="needs the optional extra 'video' (imageio-ffmpeg)")
 def test_mp4_is_written_when_ffmpeg_is_available(tmp_path, capsys):
     from leapsim import simvideo
 

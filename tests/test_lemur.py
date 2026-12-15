@@ -651,3 +651,34 @@ def test_painter_strokes_then_fills_each_layer():
         assert sum(len(a.get_paths()) for a in artists if a.get_linewidths()[0] == 0) == len(sh)
     finally:
         plt.close(fig)
+
+
+def test_crouch_sentence_claims_knee_room_only_where_the_knee_is_drawn_in_front():
+    """An 'adapted' leg may have its knee behind the hip: its sentence must not give knee room as the reason."""
+    adapted = lemur.plan_leap(0.04, 0.06, 0.22, 3.0, 0.4, 3.0, math.radians(40.4))
+    assert adapted.tier == "adapted" and lemur.KNEE_BEHIND_NOTE in adapted.notes
+    assert adapted.notes[0].startswith("Drawing only: the hip starts") and "exactly d = L(1 - c)" in adapted.notes[0]
+    for text in adapted.notes + adapted.notes_short:
+        assert "knee needs room" not in text and "same reason" not in text
+    assert adapted.notes_short[0] == lemur.CROUCH_NOTE_PLAIN_SHORT.format(x=adapted.crouch_hip_toe_per_L, c=adapted.c)
+    anatomical = ref_leap("force_limited")
+    assert "because a knee needs room in front of the hip" in anatomical.notes[0]
+
+
+def test_crouched_hip_is_behind_the_toe_at_the_deepest_crouch_setting():
+    """c = 0.50 with the Model A force used to start with the hip in front of the toe (a cost trade-off)."""
+    named = lemur.plan_leap(0.06728, 0.21017, 0.10289, 3.96, 0.5, 27.0, math.radians(45))
+    assert named.tier == "anatomical" and lemur.pose(named, 0.0)["hip"][0] <= 0.0
+    worst = 0.0
+    for L, f3, share in ((0.12, 0.10, 0.45), (0.20, 0.18, 0.50), (0.30, 0.25, 0.55), (0.45, 0.15, 0.60),
+                         (0.08, 0.28, 0.40)):
+        L3 = L * f3
+        L1 = (L - L3) * share
+        L2 = L - L3 - L1
+        for c in (0.45, 0.50):
+            for k, theta in ((3.0, None), (27.0, math.radians(45)), (1.2, math.radians(60))):
+                theta = flight.best_angle(L * (1 - c), k)[0] if theta is None else theta
+                leap = lemur.plan_leap(L1, L2, L3, 2.0, c, k, theta)
+                if leap.tier == "anatomical":
+                    worst = max(worst, lemur.pose(leap, 0.0)["hip"][0] / leap.L)
+    assert worst <= 0.005                      # a preference, not a gate: the module text gives this bound

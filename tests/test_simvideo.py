@@ -1,13 +1,14 @@
 """Tests for leapsim.simvideo (SPEC M8). Committed files only; no data/, no network.
 
-The GIF tests need nothing extra. The real .mp4 test needs an ffmpeg program (optional extra
-"video" = imageio-ffmpeg) and is skipped without one.
+The GIF tests need nothing extra. The real .mp4 test needs the optional extra "video"
+(imageio-ffmpeg) and is skipped without it.
 """
 
 import math
 import socket
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -206,7 +207,7 @@ def test_no_mp4_without_an_ffmpeg_program(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(simvideo.ffmpeg_path() is None,
-                    reason="needs the optional extra 'video' (imageio-ffmpeg) or an ffmpeg program")
+                    reason="needs the optional extra 'video' (imageio-ffmpeg)")
 def test_mp4_is_real_h264_video(tmp_path):
     """A real file from a real encoder: H.264, yuv420p, even size, 30 fps, the GIF's frames plus the holds."""
     from PIL import Image
@@ -290,3 +291,46 @@ def test_mp4_branches_without_a_real_ffmpeg(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(simvideo, "ffmpeg_path", lambda: None)
     gif = simvideo.make_video(tmp_path / "d.gif", n_frames=4)
     assert gif.is_file() and not gif.with_suffix(".mp4").exists()
+
+
+def test_same_leap_names_only_models_with_exactly_the_same_leap():
+    """The page joins two name tags with "=" only on this field, so it must not claim a false equality."""
+    rows = analyze.analyze_source(
+        (Path(simvideo.__file__).parent / "web" / "template.csv").read_text(encoding="utf-8"))["rows"]
+    joined = 0
+    for row in rows:
+        scene = simvideo.build_scene(user_row=row, n_frames=4)
+        by = {(a["who"], a["model"]): a for a in scene["actors"]}
+        # the reference lemur's three models give three different leaps: never joined
+        assert [a["same_leap"] for a in scene["actors"][:3]] == [[], [], []]
+        assert len({round(a["range_m"], 6) for a in scene["actors"][:3]}) == 3
+        for (who, model), a in by.items():
+            for other in a["same_leap"]:
+                b = by[(who, other)]
+                joined += 1
+                assert model in b["same_leap"] and b is not a
+                assert b["range_m"] == a["range_m"] and b["takeoff_s"] == a["takeoff_s"] and b["k"] == a["k"]
+            for (who2, model2), b in by.items():          # and nothing equal is left out
+                if who2 == who and model2 != model and b["range_m"] == a["range_m"]:
+                    assert model2 in a["same_leap"]
+    assert joined >= 2                                        # the anchor animal: Models A and B coincide
+
+
+def test_name_tags_stand_clear_of_every_animal_on_the_same_spot():
+    """Lower panel of the GIF: before push-off the three animals share one spot; no tag may lie on a body."""
+    scene = simvideo.build_scene(n_frames=6)
+    fig = simvideo._Figure(scene)
+    try:
+        for now in (0.0, 0.5 * min(a["takeoff_s"] for a in scene["actors"])):
+            fig.render(now)
+            wide = [s for s in fig.sets if s["ax"] is fig.ax_wide]
+            assert len(wide) == 3
+            tops = []
+            for s in wide:
+                shapes = lemur.shapes(s["leap"], now, s["a"]["coat"], s["detail"])
+                tops.append(max(p[1] for sh in shapes if sh["layer"] >= 0 for p in sh["points"]))
+            ys = sorted(s["art"]["name"].get_position()[1] for s in wide)
+            assert ys[0] > max(tops)                              # every tag starts above the tallest body
+            assert all(b - a > 1e-6 for a, b in zip(ys, ys[1:]))  # and the tags are stacked, not on each other
+    finally:
+        fig.close()

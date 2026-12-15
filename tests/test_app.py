@@ -953,3 +953,68 @@ def test_readme_no_longer_says_the_page_draws_a_stick_figure():
     section = readme.split("## Simulator", 1)[1].split("## How to run", 1)[0]
     for phrase in ("Record video", "leapsim[excel]", "leapsim[video]", ".xlsx"):
         assert phrase in section, phrase
+
+
+def _page_function(name):
+    """Source text of one top-level function of the page script (two-space indent inside the wrapper)."""
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    found = re.search(rf"^  function {name}\(.*?^  }}$", js, re.S | re.M)
+    assert found, name
+    return found.group(0)
+
+
+def _run_node(script):
+    import shutil
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed; the page is still checked in a browser by hand")
+    done = subprocess.run([node, "-e", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def test_page_joins_name_tags_only_for_equal_leaps_not_for_equal_pixels():
+    """At t = 0 all three models stand on the same pixels; that is not an equality of leaps."""
+    source = _page_function("tagGroups")
+    assert "same_leap" in source and "left" not in source and "top" not in source    # numbers decide, not pixels
+    scene = simvideo.build_scene(user_row=analyze.analyze_source(
+        (WEB / "template.csv").read_text(encoding="utf-8"))["rows"][0], n_frames=4)
+    # every animal on exactly the same pixels, as before push-off
+    actors = [dict(left=10, right=50, top=80, a=dict(who=a["who"], model=a["model"], same_leap=a["same_leap"]))
+              for a in scene["actors"]]
+    out = _run_node(source + f"""
+      var actors = {json.dumps(actors)};
+      var label = function (k) {{ return k; }};
+      var ref = tagGroups(actors.filter(function (P) {{ return P.a.who === "reference"; }}).reverse(), label);
+      var user = tagGroups(actors.filter(function (P) {{ return P.a.who === "user"; }}).reverse(), label);
+      console.log(JSON.stringify({{ ref: ref.map(function (g) {{ return g.text; }}),
+                                   user: user.map(function (g) {{ return g.text; }}) }}));
+    """)
+    assert sorted(out["ref"]) == ["A", "B", "force_limited"]              # 0.83 / 3.56 / 9.38 m: three tags
+    assert not any("=" in text for text in out["ref"])
+    same = {a["model"]: a["same_leap"] for a in scene["actors"] if a["who"] == "user"}
+    assert same["A"] == ["B"]                                             # the anchor animal: A and B coincide
+    assert sorted(out["user"]) == ["B = A", "force_limited"]
+
+
+def test_page_shortens_a_lane_title_that_does_not_fit():
+    out = _run_node(_page_function("fitTitle") + """
+      var ctx = { measureText: function (t) { return { width: 7 * t.length }; } };
+      var long = "Reference lemur (ring-tailed lemur LCAT_6848): one animal, three models";
+      console.log(JSON.stringify([fitTitle(ctx, [long, "Reference lemur: three models"], 900),
+                                  fitTitle(ctx, [long, "Reference lemur: three models"], 300),
+                                  fitTitle(ctx, [long, "Reference lemur: three models"], 150)]));
+    """)
+    assert out[0].endswith("three models") and "LCAT_6848" in out[0]
+    assert out[1] == "Reference lemur: three models"
+    assert out[2].endswith(" ...") and 7 * len(out[2]) <= 150             # cut at a word, never mid-word
+    js = (WEB / "app.js").read_text(encoding="utf-8")
+    assert js.count("titleShort:") >= 5 and "fitTitle(ctx, [lane.title, lane.titleShort]" in js
+
+
+def test_explanation_list_flows_in_columns_without_row_gaps():
+    css = (WEB / "style.css").read_text(encoding="utf-8")
+    rule = re.search(r"\.explain ol \{([^}]*)\}", css).group(1)
+    assert "column-count: 2" in rule and "grid" not in rule
+    assert "break-inside: avoid" in css

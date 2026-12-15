@@ -533,22 +533,23 @@
     if (view === "versus" && hasUser()) {
       // one lane each, stacked, on one scale, one zero and one clock: neither animal hides the other
       var yours = pick("user", ["force_limited"]), lemur = pick("reference", ["force_limited"]);
-      out.push({ kind: "versus", actors: yours, hasRef: false,
+      out.push({ kind: "versus", actors: yours, hasRef: false, titleShort: "Your animal: force-limited leap",
         title: "Your animal (" + clip(yours[0].a.name, 40) + "): force-limited leap" });
-      out.push({ kind: "versus", actors: lemur, hasRef: true,
+      out.push({ kind: "versus", actors: lemur, hasRef: true, titleShort: "Reference lemur: same scale, same clock",
         title: "Reference lemur (" + refName + "): force-limited leap, same scale and same clock" });
     } else if (view === "models") {
       var shown = DRAW_ORDER.filter(function (k) { return state.visible[k]; });
-      out.push({ kind: "models", actors: pick("reference", shown), hasRef: true,
+      out.push({ kind: "models", actors: pick("reference", shown), hasRef: true, titleShort: "Reference lemur: three models",
         title: "Reference lemur (" + refName + "): one animal, three models" });
       if (hasUser()) {
         var mine = pick("user", shown);
-        out.push({ kind: "models", actors: mine, hasRef: false, title: "Your animal (" + clip(mine[0].a.name, 40) + "), same scale" });
+        out.push({ kind: "models", actors: mine, hasRef: false, titleShort: "Your animal, same scale", title: "Your animal (" + clip(mine[0].a.name, 40) + "), same scale" });
       }
     } else {
       var who = (state.focus === "user" && hasUser()) ? "user" : "reference";
       var one = pick(who, ["force_limited"]);
       out.push({ kind: "closeup", actors: one, hasRef: who === "reference",
+        titleShort: who === "reference" ? "Close-up: the reference lemur" : "Close-up: your animal",
         title: who === "reference" ? "Close-up: force-limited leap of the reference lemur (" + refName + ")"
           : "Close-up: force-limited leap of " + clip(one[0].a.name, 40) });
     }
@@ -618,14 +619,17 @@
   // Notes about the drawing, written by Python (lemur notes). The first animal's notes are shown
   // in full; a second animal gets Python's short form of the same sentences.
   function renderDrawingNote(ls) {
-    var parts = [], done = [];
+    var parts = [], done = [], reasonGiven = false;
     ls.forEach(function (l) {
       l.actors.forEach(function (P) {
         var who = P.a.who === "user" ? clip(P.a.name, 30) : "Reference lemur";
         if (P.a.model !== "force_limited" || done.indexOf(who) >= 0) { return; }
-        var notes = (parts.length === 0 ? P.a.notes : P.a.notes_short) || [];
+        // the short form says "(same reason)": only after an animal whose full notes gave the reason
+        var notes = (reasonGiven ? P.a.notes_short : P.a.notes) || [];
         if (!notes.length) { return; }
         done.push(who);
+        // an anatomical leg whose first note has a short form: that note is the one with the reason
+        if (P.a.tier === "anatomical" && P.a.notes_short && P.a.notes[0] !== P.a.notes_short[0]) { reasonGiven = true; }
         // one animal on screen needs no name; with two, each animal's notes start with its name
         parts.push({ who: who, text: notes.join(" ") });
       });
@@ -633,6 +637,15 @@
     $("drawing-note").textContent = parts.map(function (p) {
       return (parts.length > 1 ? p.who + ": " : "") + p.text;
     }).join(" ");
+  }
+
+  // The first title that fits the width; if none does, the last one cut at a word with "...".
+  function fitTitle(ctx, titles, maxW) {
+    var list = titles.filter(function (t) { return !!t; });
+    for (var i = 0; i < list.length; i++) { if (ctx.measureText(list[i]).width <= maxW) { return list[i]; } }
+    var words = list[list.length - 1].split(" ");
+    while (words.length > 1 && ctx.measureText(words.join(" ") + " ...").width > maxW) { words.pop(); }
+    return words.join(" ") + " ...";
   }
 
   function niceStep(scale) {
@@ -665,7 +678,7 @@
   function paintActor(ctx, lane, P) {
     var pal = P.a.drawing.palette[state.theme], scene = state.scene;
     var lw = clamp(scene.line_per_L * P.a.L_m * lane.scale, scene.line_px_range[0], scene.line_px_range[1]);
-    var x0 = Infinity, x1 = -Infinity, top = Infinity, buf = P.buf, sc = lane.scale;
+    var x0 = Infinity, x1 = -Infinity, top = Infinity, bottom = -Infinity, buf = P.buf, sc = lane.scale;
     P.layers.forEach(function (layer) {
       if (layer.stroked.length) {
         ctx.beginPath();
@@ -685,11 +698,27 @@
             if (buf[k] < x0) { x0 = buf[k]; }
             if (buf[k] > x1) { x1 = buf[k]; }
             if (lane.ground - buf[k + 1] * sc < top) { top = lane.ground - buf[k + 1] * sc; }
+            if (lane.ground - buf[k + 1] * sc > bottom) { bottom = lane.ground - buf[k + 1] * sc; }
           }
         }
       });
     });
-    P.top = top; P.left = (x0 - lane.x0) * sc; P.right = (x1 - lane.x0) * sc;
+    P.top = top; P.bottom = bottom; P.left = (x0 - lane.x0) * sc; P.right = (x1 - lane.x0) * sc;
+  }
+
+  // Name tags of one lane. Two models share one tag joined by "=" only when Python says they
+  // give this animal exactly the same leap (actor.same_leap, see simvideo.build_scene). Animals
+  // that merely stand on the same spot, as all three do before push-off, keep a tag each.
+  function tagGroups(actors, label) {
+    var groups = [];
+    actors.forEach(function (P) {
+      var g = null;
+      groups.forEach(function (h) {
+        if (h.P.a.who === P.a.who && (h.P.a.same_leap || []).indexOf(P.a.model) >= 0) { g = h; }
+      });
+      if (g) { g.text += " = " + label(P.a.model); } else { groups.push({ P: P, text: label(P.a.model) }); }
+    });
+    return groups;
   }
 
   function chip(ctx, x, y, w, text, dot) {
@@ -737,7 +766,7 @@
         }
       }
       ctx.fillStyle = css.ink; ctx.font = "600 13px system-ui, sans-serif"; ctx.textAlign = "left";
-      ctx.fillText(lane.title, PAD, lane.top + 19);
+      ctx.fillText(fitTitle(ctx, [lane.title, lane.titleShort], W - 2 * PAD), PAD, lane.top + 19);
 
       // published lab distances: a bar in the ground strip
       if (lane.hasRef) {
@@ -779,25 +808,21 @@
       // name tags above the animals (not needed when the lane holds one animal)
       if (lane.actors.length > 1) {
         ctx.font = "600 12px system-ui, sans-serif";
-        var placed = [], groups = [];
-        // animals drawn on exactly the same spot (two models with the same leap) share one tag
-        lane.actors.slice().reverse().forEach(function (P) {
-          var g = null;
-          groups.forEach(function (h) {
-            if (Math.abs(h.P.left - P.left) < 2 && Math.abs(h.P.right - P.right) < 2 && Math.abs(h.P.top - P.top) < 2) { g = h; }
-          });
-          if (g) { g.text += " = " + shortLabel(P.a.model); } else { groups.push({ P: P, text: shortLabel(P.a.model) }); }
-        });
-        groups.forEach(function (g) {
+        var placed = [];
+        tagGroups(lane.actors.slice().reverse(), shortLabel).forEach(function (g) {
           var P = g.P, text = g.text;
           var w = ctx.measureText(text).width + 28;
           var x = clamp((P.left + P.right) / 2 - w / 2, 4, W - w - 4);
           var y = P.top - 26, moved = true;
-          while (moved) {                 // a tag that would cover another one moves up a row
+          while (moved) {                 // a tag that would cover another tag or another animal moves up
             moved = false;
             for (var i = 0; i < placed.length; i++) {
               var q = placed[i];
               if (x < q.x + q.w + 4 && q.x < x + w + 4 && y < q.y + 21 && q.y < y + 21) { y = q.y - 21; moved = true; }
+            }
+            for (var j = 0; j < lane.actors.length; j++) {
+              var Q = lane.actors[j];
+              if (x < Q.right + 4 && Q.left < x + w + 4 && y + 18 > Q.top - 6 && y < Q.bottom) { y = Q.top - 26; moved = true; }
             }
           }
           y = Math.max(lane.top + TITLE_H - 4, y);

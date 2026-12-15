@@ -57,14 +57,14 @@ You need `git` and Python 3.10 or newer (`pyproject.toml` says `>=3.10`).
    ```
 
 **What you should see.** On a fresh clone without the scans and without the optional
-extras: `699 passed, 12 skipped`. `pytest -rs` lists the reason for each skip:
+extras: `706 passed, 12 skipped`. `pytest -rs` lists the reason for each skip:
 
 - 5 read the voxel size from each scan's `media-manifest-*.csv`, which only arrives with the
   scan download (section B);
 - 2 write a real `.mp4` and need the optional extra `video`;
 - 5 build a real `.xlsx` workbook and need the optional extra `excel`.
 
-With both extras installed (section H) those 7 run as well: `706 passed, 5 skipped`.
+With both extras installed (section H) those 7 run as well: `713 passed, 5 skipped`.
 
 **Where the outputs land.** All in `results/`:
 
@@ -176,8 +176,8 @@ Then run the tests again:
 pytest
 ```
 
-With all five scan folders in place the 5 voxel tests run: `704 passed, 7 skipped` without
-the optional extras, `711 passed` with nothing skipped when both extras are installed.
+With all five scan folders in place the 5 voxel tests run: `711 passed, 7 skipped` without
+the optional extras, `718 passed` with nothing skipped when both extras are installed.
 
 ---
 
@@ -398,8 +398,8 @@ Things to know before you try:
    ```
 
 With the landmarks unchanged, these three commands leave `git status` clean and the tests
-give the counts of sections A and B (`711 passed` with scans and both optional extras;
-`699 passed, 12 skipped` with neither scans nor extras).
+give the counts of sections A and B (`718 passed` with scans and both optional extras;
+`706 passed, 12 skipped` with neither scans nor extras).
 
 If you did change a landmark, expect two things:
 
@@ -525,7 +525,7 @@ Needs only section A (steps 1 to 3). No scans, no internet.
 5. Read the results table and the bar chart. Click a column heading to sort; "What the
    columns mean" under the table explains each one. "Play" on a row shows that animal
    beside the reference lemur. "Download results CSV" saves the table (units are in the column names).
-   In that file a name starting with `=`, `+`, `-` or `@` gets a leading `'`, so a
+   In that file a name starting with `=`, `+`, `-` or `` gets a leading `'`, so a
    spreadsheet shows it as text. Every row can be drawn; a leg with odd proportions (for
    example a foot longer than about a third of the leg) gets a simpler drawing, and a note
    under the picture says which drawing rule was given up. Its numbers are the same model

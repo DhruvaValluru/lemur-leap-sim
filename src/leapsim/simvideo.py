@@ -166,7 +166,8 @@ def build_scene(c=takeoff.C_CROUCH, table=None, user_row=None, n_frames=None):
       the end of the last animal's clip, spaced by the timeline (None = timeline["n_frames"]).
     actors: list of dicts with who ("reference" | "user"), name, model (key), label, colour,
       range_m, k, L_m, takeoff_s, landing_s, end_s, tier, flight_mode, settle, notes,
-      notes_short, settle_note, coat ('ringtail' | 'plain'), detail ('full' | 'lite'), tint (model colour or
+      notes_short, settle_note, same_leap (keys of the other models with exactly the same leap for
+      this animal), coat ('ringtail' | 'plain'), detail ('full' | 'lite'), tint (model colour or
       None), leap_args (for actor_leap / actor_drawing) and points {name: [[x, y], ...]} in
       metres at `times`, shifted so that the hip at take-off is at x = 0.
     reference: reference.reference_leap(c, table). caption: list of sentences.
@@ -191,6 +192,11 @@ def build_scene(c=takeoff.C_CROUCH, table=None, user_row=None, n_frames=None):
                 coat="ringtail" if who == "reference" else "plain",
                 detail="full" if key == reference.FORCE_LIMITED else "lite", tint=TINTS[key], leap_args=args,
                 head_radius_m=0.37 * lemur.HEAD * leap.L))
+    for a in actors:
+        # models that give this animal exactly the same leap (same inputs, so the same numbers):
+        # only these may share one name tag joined by "="
+        a["same_leap"] = [b["model"] for b in actors
+                          if b is not a and b["who"] == a["who"] and b["leap_args"] == a["leap_args"]]
     timelines = view_timelines(actors)
     timeline = timelines["models"]
     n_frames = timeline["n_frames"] if n_frames is None else int(n_frames)
@@ -476,9 +482,20 @@ class _Figure:
                  and now > s["a"]["landing_s"] + 1e-12]
         self.after.set_text(lemur.SETTLE_NOTE if after else "")
         temp = []
+        drawn = []
         for s in self.sets:
+            shape_list = lemur.shapes(s["leap"], now, s["a"]["coat"], s["detail"])
+            xy = [p for sh in shape_list if sh["layer"] >= 0 for p in sh["points"]]
+            xs = [p[0] - s["hx0"] for p in xy]
+            drawn.append((shape_list, min(xs), max(xs), max(p[1] for p in xy), min(p[1] for p in xy)))
+        for s, (shape_list, left, right, top, low) in zip(self.sets, drawn):
             a, art, leap, ax = s["a"], s["art"], s["leap"], s["ax"]
-            shape_list = lemur.shapes(leap, now, a["coat"], s["detail"])
+            # a name tag above the animal also clears every other animal of the panel that stands
+            # on the same spot (push-off): the lift fades out as the animals move apart
+            for other, (_, left2, right2, top2, _) in zip(self.sets, drawn):
+                if other is not s and other["ax"] is ax and top2 > top:
+                    share = (min(right, right2) - max(left, left2)) / max(right - left, 1e-12)
+                    top += (top2 - top) * min(1.0, max(0.0, 4.0 * share))
             temp.append((ax, lemur.paint_matplotlib(ax, shape_list, s["pal"], s["line_px"], zorder=s["z"], dx=-s["hx0"])))
             J = lemur.pose(leap, now)
             hip = (J["hip"][0] - s["hx0"], J["hip"][1])
@@ -486,8 +503,6 @@ class _Figure:
             if now <= leap.t_land:
                 pts.append(hip)
             art["trail"].set_data([p[0] for p in pts], [p[1] for p in pts])
-            ys = [p[1] for sh in shape_list if sh["layer"] >= 0 for p in sh["points"]]
-            top, low = max(ys), min(ys)
             tag_x = 0.5 * (hip[0] + J["head"][0] - s["hx0"])
             if s["tag_below"] and low - s["tag_dy"] - s["tag_room"] > 0:
                 art["name"].set_va("top")

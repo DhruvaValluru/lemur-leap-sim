@@ -29,6 +29,9 @@ Tiers (leap.tier), tried in this order (TIER_RULES holds what each one promises)
                 joint angles may leave the normal range and the knee may sit behind the hip
                 (both labelled on screen).
   'diagram'     always exists: the leg is drawn straight and the foot slides (labelled).
+The crouched hip is behind the toe wherever an allowed phi puts it there (HIP_AHEAD_COST makes
+that the first preference); it is a preference, not part of the gate, so a rare leg can start
+with the hip a hair in front of the toe (under 0.005 L in the test sweeps) and stay 'anatomical'.
 A known look issue, not an error: the straight leg is reached at full hip speed, so the knee
 moves fastest in the last instants before take-off (square-root approach).
 
@@ -66,7 +69,7 @@ LAND_LEG_FRAC = 0.992         # hip-toe distance at landing / L, at most
 LAND_LEG_MAX_LEAN = RAD(30.0)  # landing leg direction from vertical, at most
 CROUCH_GATE_P = 0.04    # the crouch rule (crouch_reads_anatomical) holds over this first share of the push-off distance
 KNEE_FWD_MIN = 0.02     # crouched knee at least this far in front of the hip, x L
-HIP_AHEAD_COST = 400.0  # phi choice: cost per leg length of crouched hip in front of the toe
+HIP_AHEAD_COST = 4000.0  # phi choice: cost per leg length of crouched hip in front of the toe
 SETTLE_JOIN_TOL = 1e-9  # the settle must start on the landing pose to within this, x L
 POP_LIMIT = 0.03        # largest move relative to the hip between flight samples, x L
 TAIL_FLOOR = 0.075      # tail centre line never below this, x L
@@ -110,6 +113,10 @@ TIER_RULES = {
     "diagram": dict(limits=False, toe_fixed=False),
 }
 CROUCH_NOTE_SHORT = "Drawing only: the hip starts {x:.2f} leg lengths from the toe, not c = {c:.2f} (same reason)."
+# the same sentence for a leg that is not drawn as an animal's (tier 'adapted'): no reason is claimed
+CROUCH_NOTE_PLAIN = ("Drawing only: the hip starts {x:.2f} leg lengths from the toe, not c = {c:.2f}; it still travels "
+                     "exactly d = L(1 - c) = {d_mm:.1f} mm and no number changes.")
+CROUCH_NOTE_PLAIN_SHORT = "Drawing only: the hip starts {x:.2f} leg lengths from the toe, not c = {c:.2f}."
 CROUCH_NOTE_TOL = 0.005
 
 # ---- shapes: detail levels and key times ----------------------------------------------------
@@ -1114,8 +1121,11 @@ def _plan(L1, L2, L3, mass_kg, c, k, theta):
             _make_diagram(leap)
     notes, short = [], []
     if abs(leap.crouch_hip_toe_per_L - leap.c) > CROUCH_NOTE_TOL:
-        notes.append(CROUCH_NOTE.format(x=leap.crouch_hip_toe_per_L, c=leap.c, d_mm=leap.d * 1000.0))
-        short.append(CROUCH_NOTE_SHORT.format(x=leap.crouch_hip_toe_per_L, c=leap.c))
+        # "because a knee needs room in front of the hip" is said only where the knee is drawn there
+        full, brief = ((CROUCH_NOTE, CROUCH_NOTE_SHORT) if leap.tier == "anatomical"
+                       else (CROUCH_NOTE_PLAIN, CROUCH_NOTE_PLAIN_SHORT))
+        notes.append(full.format(x=leap.crouch_hip_toe_per_L, c=leap.c, d_mm=leap.d * 1000.0))
+        short.append(brief.format(x=leap.crouch_hip_toe_per_L, c=leap.c))
     if leap.tier == "adapted":
         notes.append(ADAPTED_NOTE)
         J = pose(leap, 0.0)

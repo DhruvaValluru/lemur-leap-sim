@@ -1,10 +1,10 @@
 # State
 
 ## Now
-Milestone: M8 (attempt 7 awaiting check)
-Attempt: 7
+Milestone: M8 (attempt 8 awaiting check)
+Attempt: 8
 Last good commit: see git log
-Passed: M0-M7 (M2 and later for 3 of 5 animals); M8 attempts 5-7 not yet passed by a checker
+Passed: M0-M7 (M2 and later for 3 of 5 animals); M8 attempts 5-8 not yet passed by a checker
 
 ## Attempts
 (one line per builder run)
@@ -32,6 +32,7 @@ M8 a4 | second-check fixes: "upper-bound" wording scoped to the lab jumps only (
 M8 a5 | filled lemur from one Python shape list (lemur.py: hip is the model point, phi > theta crouch, 3 tiers, settle), simvideo repaint + slow-motion timeline, real H.264 mp4 via optional extra imageio-ffmpeg, SPEC M8 amended | tests 680/680 here, 0 skipped | DONE for P1, P2, P3a, uncommitted; page still draws the old stick figure (next builder)
 M8 a6 | page paints the Python shape list (pack + linear blend), player/views/keys/themes, Record video + /api/video, optional extra excel + real .xlsx test, headless Chrome screenshots and scripted run | tests 696/696, 0 skipped | DONE for P1 (browser), P3b, P4, P5, uncommitted; P6 (source sentence) still open
 M8 a7 | fixes for the first check of attempts 5-6: anatomical tier requires the knee in front of the hip (else labelled adapted), foot-flip pop and settle jump removed, adaptive key poses with a tested blend bound + compact wire form, versus in two lanes, per-view timelines (flight x2 in close-up), "hip travelled" mark, streaming .xlsx with caps, Origin check + 429 + GIF cache, ffmpeg only from the extra, P6 sentence re-read on the source page (by programs), docs and counts corrected | tests 711/711 here, 0 skipped; 699 + 12 skipped on a fresh copy without scans or extras | DONE, one local commit, not pushed; awaiting check
+M8 a8 | second-check fixes: tags joined by "=" only for identical leaps (Python field same_leap), tags clear of bodies (page and GIF), hip-behind-toe made first preference, plain crouch sentence for adapted legs, CSS columns, fitting lane titles, skip reasons | tests 718/718 here, 0 skipped | DONE, one local commit, not pushed; SPEC /api/video line and a stray Downloads file left for the user
 
 ## Lessons
 (max 8, carried into every builder prompt)

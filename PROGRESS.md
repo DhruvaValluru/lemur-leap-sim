@@ -572,3 +572,41 @@ is possible. takeoff.py and flight.py were not touched; LCAT force-limited / B /
     with a 9 m leap.
 - What a human still has not checked: the landmarks; the source page by eye; the page by
   hand; Safari and Firefox; an .xlsx saved by Excel itself; colour contrast with a checker.
+
+## M8 attempt 8: fixes for the second independent check (2026-12-14)
+- Name tags (should-fix). The page joined tags with "=" when two animals were drawn on the same
+  pixels, so at t = 0 the reference lemur read "Force-limited = Model B = Model A" although the
+  leaps are 0.83 / 3.56 / 9.38 m. Now Python decides: every actor of simvideo.build_scene carries
+  same_leap (the other models of the same animal with identical leap inputs), and the page joins
+  tags only on that field. In the template only the anchor animal's Models A and B are joined.
+- Tags clear of bodies. Page: a tag that would lie on another animal of its lane moves above
+  it. GIF/MP4 lower panel: a tag is lifted above every animal that stands on the same spot;
+  the lift fades as the animals move apart. The animals in the three-models view are NOT
+  enlarged: enlarging about the hip would put feet under the ground or lift the hip off its
+  path, and the hip is the model point.
+- Crouched hip behind the toe. HIP_AHEAD_COST 400 -> 4000 (ILLUSTRATION ONLY, phi choice): the
+  hip behind the toe is now the first preference. In a sweep of 2376 plans at c = 0.45 and 0.50
+  the anatomical plans with the hip in front of the toe went from 342 (up to 0.0048 L) to 1
+  (0.0006 L); tier counts were unchanged (2238 anatomical, 138 adapted). It is a preference,
+  not part of the gate; the module text says so with the bound 0.005 L.
+- Notes of an 'adapted' leg no longer say "because a knee needs room in front of the hip"
+  (CROUCH_NOTE_PLAIN); the page uses the short "(same reason)" form only after an animal whose
+  full note gave that reason.
+- Layout: the "What am I looking at?" list uses CSS columns; a lane title that does not fit
+  falls back to a short title, then is cut at a word with "...".
+- Skip reasons no longer mention an ffmpeg program on PATH.
+- Looked at (headless Chrome, scratch profile; PNGs read): three-models view at t = 0, 0.1,
+  0.15, 0.25 light and dark at 1280 px, t = 0 and 1 at 500 px; six push-off instants of the
+  GIF's lower panel; a six-frame sheet of the rebuilt GIF.
+- Numbers: results CSVs and landmarks unchanged after run_all (only leap_simulator.gif/.mp4
+  were rewritten); LCAT_6848 force-limited / B / A = 0.83 / 3.56 / 9.38 m.
+- Tests: 718 passed, 0 skipped here. The counts for clones without scans or extras in
+  EXTRA_ADDITIONS.md were raised by the 7 new tests by arithmetic, not re-run on a fresh copy.
+- Not done, and why:
+  - SPEC.md M8 item 6 still does not list GET and POST /api/video: needs a user-ordered
+    amendment.
+  - A file leap_closeup.mp4 in the user's Downloads folder (made 2026-12-14 21:48, most likely
+    by the attempt-6/7 scripted recording) was left alone: it is outside the repository.
+  - At 1280x800 the "Your animal" lane of the three-models view is still below the fold.
+- What a human still has not checked: the landmarks; the source page by eye; the page by
+  hand; Safari and Firefox; an .xlsx saved by Excel itself; colour contrast with a checker.

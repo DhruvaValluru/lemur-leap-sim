@@ -197,8 +197,9 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 
 .explain { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .explain h3 { margin-top: 0; font-size: 16px; font-family: var(--serif); }
-.explain ol { margin: 0; padding-left: 20px; font-size: 14px; display: grid; gap: 4px 32px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (max-width: 860px) { .explain ol { grid-template-columns: minmax(0, 1fr); } }
+.explain ol { margin: 0; padding-left: 20px; font-size: 14px; column-count: 2; column-gap: 48px; }
+.explain ol li { break-inside: avoid; margin-bottom: 4px; }
+@media (max-width: 860px) { .explain ol { column-count: 1; } }
 
 .drop {
   border: 2px dashed var(--strong-line); border-radius: 10px; padding: 16px; text-align: center;
