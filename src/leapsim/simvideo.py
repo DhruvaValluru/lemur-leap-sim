@@ -1,7 +1,9 @@
-"""Side-by-side video of the leaping lemur (SPEC M8).
+"""Side-by-side video of the leaping lemur (SPEC M8, M9).
 
-Shows the reference lemur (one measured Lemur catta) making the force-limited leap, beside
-what Model A and Model B predict for the SAME animal, on one clock. Optionally a user's animal
+Shows the reference lemur (one measured Lemur catta) making its estimated maximum leap (Model C,
+leapsim.maxleap: the main animal, with a faint band on the ground from the low to the high
+estimate), beside the earlier hypotheses for the SAME animal (force-limited, Model A, Model B),
+on one clock. An animal with no maximum estimate keeps the force-limited leap as its main one. Optionally a user's animal
 is added (plain brown coat; the ringed tail is the reference ring-tailed lemur only).
 
 Every number comes from leapsim.takeoff and leapsim.flight (through kinematics.solve_leap).
@@ -30,7 +32,7 @@ import sys
 import textwrap
 from pathlib import Path
 
-from leapsim import experiments, kinematics, lemur, reference, takeoff
+from leapsim import experiments, kinematics, lemur, maxleap, reference, takeoff
 
 RESULTS_DIR = experiments.RESULTS_DIR
 GIF_NAME = "leap_simulator.gif"
@@ -52,10 +54,17 @@ TAG_BASE_IN = 0.10      # name tag of the lowest rank: this far above its animal
 TAG_STEP_IN = 0.13      # each further rank of a stacked name tag, inches
 TAG_ROOM_IN = 0.16      # room kept for one line of tag text, inches
 # Okabe-Ito colourblind-safe colours, one per model
-MODEL_COLOURS = {reference.FORCE_LIMITED: "#009E73", "B": "#0072B2", "A": "#D55E00"}
-SHORT = {reference.FORCE_LIMITED: "Force-limited", "B": "Model B", "A": "Model A"}
-DRAW_ORDER = ("A", "B", reference.FORCE_LIMITED)   # the force-limited leap is drawn last, on top
-TINTS = {"A": MODEL_COLOURS["A"], "B": MODEL_COLOURS["B"], reference.FORCE_LIMITED: None}
+MAX = reference.MAX_ESTIMATE
+MODEL_COLOURS = {MAX: "#AA3377", reference.FORCE_LIMITED: "#009E73", "B": "#0072B2", "A": "#D55E00"}
+SHORT = {MAX: "Maximum estimate", reference.FORCE_LIMITED: "Force-limited", "B": "Model B", "A": "Model A"}
+# The animals drawn for one animal: Models A and B and its main leap, drawn last, on top. The main
+# leap is the maximum estimate; an animal with no estimate keeps the force-limited leap instead
+# (FALLBACK_ORDER). Next to a maximum estimate the force-limited leap is not drawn as a fourth
+# animal: it is a landing mark on the ground (actor "marks"), with its numbers in the legend.
+DRAW_ORDER = ("A", "B", MAX)
+FALLBACK_ORDER = ("A", "B", reference.FORCE_LIMITED)
+LEGEND_ORDER = (MAX, reference.FORCE_LIMITED, "B", "A")
+BAND_ALPHA = 0.30       # the low-high band of the maximum estimate on the ground
 THEME = "light"
 INK = "#222222"
 MUTED = "#555555"
@@ -98,7 +107,8 @@ def view_timelines(actors):
     """One clip timeline per view of the page, as {name: clip_timeline-style dict}.
 
     'models': every actor on one clock, flight in real time (the GIF and the MP4 use this one).
-    'closeup_reference', 'closeup_user', 'versus': only the force-limited leap(s) shown there;
+    'closeup_reference', 'closeup_user', 'versus': only the main leap(s) shown there (the maximum
+    estimate, or the force-limited leap of an animal that has no estimate);
     the clip ends when they have landed and settled, and the part after the push-off is slowed
     CLOSE_FLIGHT_SLOWDOWN times ("flight_slowdown"), so the flight is not over in a few frames.
     The user views exist only when the scene has a user animal.
@@ -106,7 +116,7 @@ def view_timelines(actors):
     def one(group, slow):
         return _timeline(max(a["takeoff_s"] for a in group), max(a["end_s"] for a in group), slow)
 
-    close = {who: [a for a in actors if a["who"] == who and a["model"] == reference.FORCE_LIMITED]
+    close = {who: [a for a in actors if a["who"] == who and a["main"]]
              for who in ("reference", "user")}
     out = dict(models=one(actors, 1.0), closeup_reference=one(close["reference"], CLOSE_FLIGHT_SLOWDOWN))
     if close["user"]:
@@ -168,7 +178,10 @@ def build_scene(c=takeoff.C_CROUCH, table=None, user_row=None, n_frames=None):
     timeline: clip_timeline(...) of all actors; timelines: view_timelines(actors). times: n_frames instants (s) from the start of push-off to
       the end of the last animal's clip, spaced by the timeline (None = timeline["n_frames"]).
     actors: list of dicts with who ("reference" | "user"), name, model (key), label, colour,
-      range_m, k, L_m, takeoff_s, landing_s, end_s, tier, flight_mode, settle, notes,
+      range_m, k, L_m, takeoff_s, landing_s, end_s, tier, flight_mode, settle, notes, main (the
+      animal's main leap: its maximum estimate, else its force-limited leap), marks (on the main
+      actor: leaps shown as a landing mark only, [{model, label, colour, range_m, k}]), band ({low_m,
+      high_m}: low and high estimate of the landing point, on the maximum-estimate actor only),
       notes_short, settle_note, same_leap (keys of the other models with exactly the same leap for
       this animal), coat ('ringtail' | 'plain'), detail ('full' | 'lite'), tint (model colour or
       None), leap_args (for actor_leap / actor_drawing) and points {name: [[x, y], ...]} in
@@ -177,13 +190,19 @@ def build_scene(c=takeoff.C_CROUCH, table=None, user_row=None, n_frames=None):
     user_row: one row of analyze.analyze_table(...)["rows"], or None.
     """
     ref = reference.reference_leap(c, table)
-    animals = [("reference", ref["animal"], ref["models"])]
+    animals = [("reference", ref["animal"], ref["models"], ref["max_estimate"])]
     if user_row is not None:
-        animals.append(("user", user_row, user_row["models"]))
+        animals.append(("user", user_row, user_row["models"], user_row["max_estimate"]))
     actors = []
-    for who, animal, models in animals:
-        for key in DRAW_ORDER:
-            m = models[key]
+    for who, animal, models, estimate in animals:
+        has_max = estimate["status"] == "ok"
+        main_key = MAX if has_max else reference.FORCE_LIMITED
+        fl = models[reference.FORCE_LIMITED]
+        marks = [dict(model=reference.FORCE_LIMITED, label=SHORT[reference.FORCE_LIMITED],
+                      colour=MODEL_COLOURS[reference.FORCE_LIMITED], range_m=float(fl["max_range_m"]),
+                      k=float(fl["k"]))] if has_max else []
+        for key in (DRAW_ORDER if has_max else FALLBACK_ORDER):
+            m = estimate["central"] if key == MAX else models[key]
             args = [float(animal["L1_m"]), float(animal["L2_m"]), float(animal["L3_m"]), float(animal["mass_kg"]),
                     float(c), float(m["k"]), float(m["best_angle_rad"])]
             leap = lemur.plan_leap(*args)
@@ -192,8 +211,11 @@ def build_scene(c=takeoff.C_CROUCH, table=None, user_row=None, n_frames=None):
                 range_m=leap.range_m, k=m["k"], L_m=leap.L, takeoff_s=leap.t_push, landing_s=leap.t_land,
                 end_s=leap.t_end, tier=leap.tier, flight_mode=leap.flight_mode, settle=leap.settle,
                 notes=list(leap.notes), notes_short=list(leap.notes_short), settle_note=leap.settle_note,
-                coat="ringtail" if who == "reference" else "plain",
-                detail="full" if key == reference.FORCE_LIMITED else "lite", tint=TINTS[key], leap_args=args,
+                coat="ringtail" if who == "reference" else "plain", main=bool(key == main_key),
+                marks=marks if key == main_key else [],
+                band=dict(low_m=estimate["range_m"]["low"], high_m=estimate["range_m"]["high"]) if key == MAX else None,
+                detail="full" if key == main_key else "lite", tint=None if key == main_key else MODEL_COLOURS[key],
+                leap_args=args,
                 head_radius_m=0.37 * lemur.HEAD * leap.L))
     for a in actors:
         # models that give this animal exactly the same leap (same inputs, so the same numbers):
@@ -220,9 +242,12 @@ def build_scene(c=takeoff.C_CROUCH, table=None, user_row=None, n_frames=None):
 
     an, pub, force = ref["animal"], ref["published_range"], ref["force"]
     pooled = pub["refers_to"].replace("FLAG: ", "")
+    est = ref["max_estimate"]
     caption = [
         f"Reference animal: ONE measured {an['common_name']}, {an['name']} (leg {an['L_m']:.3f} m, "
         f"{an['mass_kg']:g} kg); not a population average. Leg lengths from AI-placed landmarks, no human check.",
+        f"Maximum estimate (Model C, energy budget): {est['headline']}. " + est["flags"][0],
+        maxleap.ESTIMATE_NOTE,
         f"c = {c:.2f} is an ASSUMPTION. Force-limited uses k = {force['k']:g} body weights. ASSUMPTION: a published "
         f"VERTICAL PEAK force for RUNNING jumps ({pooled}) is used as the MEAN force of a STANDING leap: "
         "an upper-bound style illustration for those lab jumps only; not a limit on the animal, not a measurement.",
@@ -233,7 +258,7 @@ def build_scene(c=takeoff.C_CROUCH, table=None, user_row=None, n_frames=None):
     ]
     seen = set()
     for a in actors:
-        if a["model"] != reference.FORCE_LIMITED:
+        if not a["main"]:
             continue
         for note in a["notes"]:
             text = note if a["who"] == "reference" else f"{a['name']}: {note}"
@@ -300,7 +325,8 @@ class _Figure:
         self.pal = pal = lemur.palette(THEME)
         ref, actors, tl = scene["reference"], scene["actors"], scene["timeline"]
         pub = ref["published_range"]
-        close = [a for a in actors if a["model"] == reference.FORCE_LIMITED]
+        close = [a for a in actors if a["main"]]
+        bands = [a for a in actors if a["band"]]
         Lmax = max(a["L_m"] for a in actors)
         caption = []
         for sentence in scene["caption"]:
@@ -318,7 +344,7 @@ class _Figure:
         h_close = CLOSE_W * (cy1 - cy0) / (cx1 - cx0)
         ax_w = FIG_W - left - right
         wx0, wx1, wy1 = _extents(actors, 0.25 * Lmax)
-        wx1 = max(wx1, pub["max_m"] + 0.1)
+        wx1 = max([wx1, pub["max_m"] + 0.1] + [a["band"]["high_m"] + 0.1 for a in bands])
         wide_levels = _label_levels([a["range_m"] for a in actors], 0.085 * (wx1 - wx0))
         wstrip_in = 0.36 + 0.19 * (max(wide_levels) + 1)
         # head room for the highest name tag (see _actor: tag_dy of the top rank, plus tag_room), so the
@@ -338,8 +364,9 @@ class _Figure:
         fig.text(left / FIG_W, 1 - 0.24 / fig_h, f"Leap simulator: {who}", ha="left", va="center", fontsize=14,
                  color=INK, fontweight="bold")
         fig.text(left / FIG_W, 1 - 0.47 / fig_h,
-                 "a force-limited leap beside what Models A and B predict for the same animal; the animal is an "
-                 "illustration, the hip path and the distances are the model", ha="left", va="center", fontsize=9,
+                 "the estimated maximum leap (energy budget) beside the earlier hypotheses for the same animal; "
+                 "the animal is an illustration, the hip path and the distances are the model",
+                 ha="left", va="center", fontsize=9,
                  color=MUTED)
 
         for ax, (x0, x1, y0, y1) in ((self.ax_close, (cx0, cx1, cy0, cy1)), (self.ax_wide, (wx0, wx1, wy0, wy1))):
@@ -363,8 +390,18 @@ class _Figure:
         self.ax_wide.set_xlabel("Horizontal distance from the hip at take-off (m)", fontsize=9, color=INK)
         names = " and ".join(dict.fromkeys(("the reference lemur" if a["who"] == "reference" else a["name"])
                                            for a in close))
-        self.ax_close.set_title(f"Close-up: the force-limited leap of {names}", loc="left", fontsize=9.5,
+        kinds = " / ".join(dict.fromkeys(a["label"].lower() for a in close))
+        self.ax_close.set_title(f"Close-up: the {kinds} leap of {names}", loc="left", fontsize=9.5,
                                 color=INK, pad=4)
+        # low to high estimate of the landing point: a faint band on the ground of both lanes
+        for ax, width_in in ((self.ax_close, CLOSE_W), (self.ax_wide, ax_w)):
+            x0, x1 = ax.get_xlim()
+            mpi = (x1 - x0) / width_in
+            for a in bands:
+                lo, hi = max(a["band"]["low_m"], x0), min(a["band"]["high_m"], x1)
+                if hi > lo:
+                    ax.add_patch(Rectangle((lo, -0.07 * mpi), hi - lo, 0.14 * mpi, color=a["colour"],
+                                           alpha=BAND_ALPHA, zorder=3.5, linewidth=0))
         self.ax_wide.set_title("All leaps on the same scale and the same clock; distances are measured at the hip",
                                loc="left", fontsize=9.5,
                                color=INK, pad=4)
@@ -394,14 +431,29 @@ class _Figure:
                             fontweight="bold", bbox=dict(boxstyle="round,pad=0.35", facecolor=INK, edgecolor="none"))
         self.after = fig.text(px, line(0.92), "", ha="left", va="center", fontsize=8.5, color=MUTED, style="italic")
         y = 1.28
-        for key in reversed(DRAW_ORDER):
-            m = ref["models"][key]
+        est = ref["max_estimate"]
+        marked = {m["model"] for a in actors if a["who"] == "reference" for m in a["marks"]}
+        for a in actors:                                    # leaps shown as a mark only: an open triangle on the ground
+            for mark in a["marks"]:
+                self.ax_wide.plot([mark["range_m"]], [0.0], marker="v", markersize=7, markerfacecolor="none",
+                                  markeredgecolor=mark["colour"], markeredgewidth=1.6, linestyle="none", zorder=39,
+                                  clip_on=False)
+        for key in LEGEND_ORDER:
+            if key == MAX and est["status"] != "ok":
+                continue
+            m = est["central"] if key == MAX else ref["models"][key]
             fig.add_artist(Rectangle((px, line(y + 0.065)), 0.16 / FIG_W, 0.13 / fig_h, transform=fig.transFigure,
                                      color=MODEL_COLOURS[key], linewidth=0))
-            fig.text(px + 0.26 / FIG_W, line(y), f"{SHORT[key]}: k = {m['k']:.1f} body weights, {m['max_range_m']:.2f} m",
-                     ha="left", va="center", fontsize=9.5, color=INK)
+            text = (f"{SHORT[key]}: {m['max_range_m']:.2f} m (range {est['range_m']['low']:.2f}-"
+                    f"{est['range_m']['high']:.2f} m)" if key == MAX else
+                    f"{SHORT[key]}: k = {m['k']:.1f} body weights, {m['max_range_m']:.2f} m"
+                    + (" (open mark)" if key in marked else ""))
+            fig.text(px + 0.26 / FIG_W, line(y), text, ha="left", va="center", fontsize=9.5, color=INK,
+                     fontweight="bold" if key == MAX else "normal")
             y += 0.24
-        notes = ["Colours mark the model (name tag, hip path, landing mark);", "A and B animals are tinted."]
+        notes = ["Colours mark the model (name tag, hip path, landing mark);", "the earlier hypotheses are tinted."]
+        if bands:
+            notes.append("Faint band on the ground: low to high estimate of the landing.")
         if scene["user_name"]:
             notes.append(f"Ringed tail: the reference lemur. Plain brown: {scene['user_name']}.")
         notes += textwrap.wrap(
@@ -459,7 +511,8 @@ class _Figure:
         user = a["who"] == "user"
         # name tags of one animal's three models are stacked; in the crowded same-scale lane the
         # user's tags go under the animal while it is high enough, the reference's stay above
-        rank = len(DRAW_ORDER) - 1 - DRAW_ORDER.index(a["model"]) if wide else 0
+        order_of = DRAW_ORDER if a["model"] in DRAW_ORDER else FALLBACK_ORDER
+        rank = len(order_of) - 1 - order_of.index(a["model"]) if wide else 0
         label = f"{a['range_m']:.2f} m" if wide else \
             ((a["name"] + ", " if user else "") + f"{a['label']}: hip travelled {a['range_m']:.2f} m")
         return dict(a=a, ax=ax, leap=leap, art=art, trail=trail, hx0=hx0, label=label, leader_y=(0.0, y_text),

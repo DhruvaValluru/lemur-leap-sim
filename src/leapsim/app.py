@@ -8,7 +8,9 @@ call leapsim.takeoff and leapsim.flight). There is no physics in the JavaScript.
 Endpoints
   GET  /               the page (web/index.html)
   GET  /static/<name>  a file of the web/ folder (flat list, looked up by exact name)
-  GET  /api/reference  ?c=0.40 -> reference lemur numbers, frames, notes
+  GET  /api/reference  ?c=0.40 -> reference lemur numbers (with "max_estimate", the energy-budget
+                       estimate of its maximum leap: central, low, high, flags), frames, notes,
+                       and "maxleap" (explanation, validation, rule of the range)
   GET  /api/template   example CSV (the measured animals, built from results/segment_lengths.csv)
   POST /api/analyze    CSV or .xlsx bytes (?c=&filename=&frames_row=) or JSON {"csv" | "rows", "c",
                        "filename", "frames_row"} -> results, drawing for one row, results CSV
@@ -51,7 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from leapsim import analyze, bones, experiments, lemur, reference, simvideo, takeoff
+from leapsim import analyze, bones, experiments, lemur, maxleap, reference, simvideo, takeoff
 
 HOST = "127.0.0.1"           # never anything else
 DEFAULT_PORT = 8765
@@ -69,7 +71,8 @@ VIDEO_TYPES = {".mp4": "video/mp4", ".gif": "image/gif"}
 BONES_PREFIX = "/api/bones/"
 IMAGE_CACHE = "private, max-age=3600"   # the overlay PNGs are committed files; the browser may keep them an hour
 # lighter versions of simvideo.MODEL_COLOURS for lines and marks on the dark canvas (colour only)
-MODEL_COLOURS_DARK = {reference.FORCE_LIMITED: "#35c9a0", "B": "#56b4e9", "A": "#f28e4b"}
+MODEL_COLOURS_DARK = {reference.MAX_ESTIMATE: "#f0a3cf", reference.FORCE_LIMITED: "#35c9a0", "B": "#56b4e9",
+                      "A": "#f28e4b"}
 _RENDER_LOCK = threading.Lock()   # matplotlib draws one video at a time
 _GIF_CACHE = {}                   # key -> GIF bytes (insertion order = age)
 _GIF_CACHE_LOCK = threading.Lock()
@@ -164,6 +167,7 @@ def prerendered():
 def limits():
     return dict(c_min=C_RANGE[0], c_max=C_RANGE[1], c_default=takeoff.C_CROUCH, max_rows=analyze.MAX_ROWS,
                 max_body_bytes=MAX_BODY_BYTES, segment_range_mm=list(analyze.SEGMENT_RANGE_MM),
+                muscle_fraction_range=list(maxleap.MUSCLE_FRACTION_RANGE), taxon_groups=list(maxleap.GROUPS),
                 mass_range_kg=list(analyze.MASS_RANGE_KG),
                 xlsx=importlib.util.find_spec("openpyxl") is not None)   # the page offers .xlsx only if True
 
@@ -175,9 +179,26 @@ def reference_payload(c):
                 notes=analyze.honesty_notes(c), k_anchor=k_anchor, m_anchor_kg=m_anchor,
                 k_peak_limit=experiments.K_PEAK_LIMIT,
                 model_keys=list(reference.MODEL_KEYS), model_labels=dict(reference.MODEL_LABELS),
+                main_model=reference.MAX_ESTIMATE, maxleap=maxleap_payload(c),
                 model_short=dict(simvideo.SHORT), model_colours=dict(simvideo.MODEL_COLOURS),
                 model_colours_dark=dict(MODEL_COLOURS_DARK), limits=limits(),
                 video=sorted(suffix[1:] for suffix in prerendered()))
+
+
+def maxleap_payload(c):
+    """What the headline of the page says about the maximum estimate, apart from the numbers of
+    each animal (those travel with the animal as "max_estimate"): the one-line explanation, the
+    validation, the rule for the range and where the published inputs are."""
+    info = maxleap.summary(c)
+    return dict(
+        title="Estimated maximum leap", label=info["label"], short=info["short"],
+        explanation="Energy budget: body mass x the share of it that is leaping muscle x the most work a kg of "
+                    "muscle can do, all spent on one standing leap.",
+        note=info["note"], elastic=info["elastic"], rule=info["rule"], file=info["file"],
+        validation_line=info["validation_line"],
+        validation=[dict(test=v["test"], ran=v["ran"], sentence=v["sentence"], error_pct=v["error_pct"],
+                         inside_low_high=v["inside_low_high"]) for v in info["validation"]],
+        report="results/" + maxleap.MD_NAME, n_published_rows=info["n_published_rows"])
 
 
 def _rows_to_frame(rows):
@@ -251,6 +272,12 @@ def analyze_payload(body, content_type, query):
     result, c, chosen = _analysis(body, content_type, query)
     result["scene"] = scene_payload(c, chosen)
     result["results_csv"] = analyze.results_csv(result)
+    # the maximum-estimate columns, line for line beside results_csv (the page pastes them together)
+    result["max_columns_csv"] = analyze.max_columns_csv(result)
+    # the chosen animal keeps its whole estimate (flags, checks); the other table lines carry the few
+    # numbers a line shows, so that 200 animals stay inside the size budget of one answer
+    result["rows"] = [r if (chosen is not None and r["row"] == chosen["row"]) else
+                      dict(r, max_estimate=maxleap.compact(r["max_estimate"])) for r in result["rows"]]
     result["limits"] = limits()
     return result
 

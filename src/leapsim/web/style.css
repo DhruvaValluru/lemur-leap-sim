@@ -195,6 +195,24 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 
 .published { margin: 12px 0 0; font-size: 14px; }
 
+/* the headline: estimated maximum leap */
+.headline { border-top: 4px solid var(--accent); }
+.max-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.max-card { border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: 8px; padding: 12px 16px; background: var(--surface); }
+.max-card .who { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 4px; overflow-wrap: anywhere; }
+.max-card .big { font: 600 44px/1.05 var(--serif); margin: 0; font-variant-numeric: tabular-nums; }
+.max-card .big small { font: 600 16px var(--sans); color: var(--muted); margin-left: 6px; }
+.max-card .range { font-size: 16px; font-weight: 600; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+.max-card .detail { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.max-card .none { font: 600 20px/1.2 var(--serif); margin: 0; }
+.max-card ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.max-card li { font-size: 13px; color: var(--warn-ink); background: var(--warn-bg); border-left: 3px solid var(--warn-line); padding: 4px 8px; border-radius: 4px; }
+.max-validation { margin: 12px 0 0; font-size: 14px; }
+.failed { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.failed summary { cursor: pointer; font-weight: 600; color: var(--accent); font-size: 16px; }
+.tile .verdict { font-size: 13px; font-weight: 600; margin: 6px 0 0; color: var(--warn-ink); }
+select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--strong-line); border-radius: 6px; padding: 6px 8px; min-height: 36px; }
+
 .explain { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .explain h3 { margin-top: 0; font-size: 16px; font-family: var(--serif); }
 .explain ol { margin: 0; padding-left: 20px; font-size: 14px; column-count: 2; column-gap: 48px; }

@@ -656,3 +656,29 @@ other inputs the models were built from.
   small until enlarged, and enlarged it must be scrolled; the bushbaby and loris leg diagrams
   are small because all three share one scale; the tab is long (two full-width pictures).
   Not checked: Safari, Firefox, a screen reader, a person's eye on the page.
+
+## M9 a1: Maximum leap estimate (Model C, energy budget)
+- Built: results/published_muscle.csv (every published value with quote, citation, URL,
+  confidence, used_for), src/leapsim/maxleap.py (E = w f m; 0.5 m v^2 = E - m g d sin(angle);
+  takeoff.py and flight.py reused unchanged), results/maxleap.csv and results/maxleap.md from
+  run_all, "max_estimate" on every analysed row and in the app API, optional upload columns
+  muscle_fraction and taxon_group, the page headline "Estimated maximum leap" with range and
+  flags, Models A, B and force-limited under "Earlier hypotheses that failed, and why", the
+  Model C chain on the Bones tab, GIF/mp4 with the maximum estimate as the main lane, README
+  rewritten around the question, EXTRA_ADDITIONS upload columns, SPEC section M9.
+- Result (results/maxleap.md): ring-tailed lemur LCAT_6848 standing leap central 1.47 m
+  (low 0.86, high 3.32 m); straight up 0.68 m (0.37 to 1.61 m). Its muscle fraction is
+  BORROWED from five other species; none is published for a lemurid. Loris: cannot estimate.
+- Validation, not a fit: bushbaby predicted rise 1.44 m (1.06 to 2.77 m) against the
+  published 2.25 m (36 % too low, inside the range) and 1.74 m (17 % too low). With the other
+  published fraction (0.06) the prediction is 0.28 m, 88 % too low and outside the range.
+  Mouse lemur: NOT RUN (no published f, no measured leg). No measured maximum exists for
+  Lemur catta, so the headline has no direct check.
+- Assumptions: listed under "Assumptions (M9)" in SPEC.md (user-ordered amendment).
+- Tests: 818 passed, 0 skipped here (792 before + 26 new). After run_all only
+  results/leap_simulator.gif and .mp4 differ from the commit; every CSV is unchanged.
+- Looked at (headless Chrome, scratch profile, 1280x900): the Simulator tab top and the
+  Bones tab. One wording fix: the calibration note now names Models A and B and says
+  Model C is not fitted.
+- Not checked: the animation lane and the collapsed "earlier hypotheses" block were below
+  the fold of the one screenshot; Safari, Firefox, a person's eye on the page.

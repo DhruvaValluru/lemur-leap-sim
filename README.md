@@ -1,17 +1,41 @@
 # Lemur Leap Simulator
 
-A small physics model that asks how far a primate could leap if only its leg length and
-body mass mattered. Leg lengths come from CT scans. Body masses come from Duke Lemur
-Center weight records.
+A small physics model that estimates how far a ring-tailed lemur can leap at most. Leg
+lengths come from CT scans. Body masses come from Duke Lemur Center weight records. Muscle
+data come from published papers (`results/published_muscle.csv`). The project first asked
+how far a primate could leap if only its leg length and body mass mattered; that attempt
+is kept below as what did not work.
 
 ![Animation of the predicted maximum leap for the three measured species](results/leaps.gif)
 
 ## Question
 
-How much of the difference in leaping ability between primate species is explained by leg
-length and body mass alone?
+How far can a ring-tailed lemur leap at most?
 
-**Short answer.** Not much, on this evidence. The build measured three of the five planned
+**Short answer.** About 1.5 m from a standing start, with a range of 0.9 to 3.3 m (low
+0.86 m, central 1.47 m, high 3.32 m). Straight up: about 0.7 m (0.37 to 1.61 m). This is
+an estimate from an energy budget (Model C), not a measurement, for one measured lemur
+(LCAT_6848, 2.76 kg, leg 297 mm). Source: `results/maxleap.csv` and `results/maxleap.md`.
+
+- How it is made: the energy for one leap is body mass x the share of the body that is
+  leaping muscle x the most work a kilogram of muscle delivers in one contraction. That
+  energy, less the energy spent lifting the body during the push, sets the take-off speed.
+- The lemur's muscle share is BORROWED: no value is published for the ring-tailed lemur
+  or any other lemurid, so the estimate uses the five species of one published table
+  (lowest 0.12, median 0.14, highest 0.25 of body mass). This is the largest uncertainty.
+- Checked, not fitted: the same formula with the bushbaby's own published muscle share
+  predicts a 1.44 m straight-up jump. The published jumps are 2.25 m (36 % too low) and
+  1.74 m (17 % too low); both are inside the low-high range (1.06 to 2.77 m). With the
+  other published muscle share for the bushbaby (0.06) it predicts 0.28 m, 88 % too low
+  and outside the range. So the central value is more likely too low than too high.
+- No measured maximum leap of a ring-tailed lemur was found, so the lemur estimate has no
+  direct check. Published lab running jumps of lemurs covered 0.5 to 2 m; those are task
+  distances, not maxima.
+- No estimate is made for the slender loris: no muscle share is published for lorises.
+
+**The first question, and what did not work.** The project began by asking how much of
+the difference in leaping ability between primate species is explained by leg length and
+body mass alone. Not much, on this evidence. The build measured three of the five planned
 species: the bushbaby *Galago moholi*, the ring-tailed lemur *Lemur catta* and the slender
 loris *Loris tardigradus*. From leg length and mass alone the model predicts that the loris
 leaps about 4.7 m, slightly farther than the bushbaby (4.55 m), although published work
@@ -122,6 +146,41 @@ calibration target, not a prediction.
 
 Every number below comes from the CSV files in `results/`, except the bone-length
 comparison table, which comes from `results/landmark_checks.md`.
+
+### Maximum leap estimate, Model C (`results/maxleap.csv`, `results/maxleap.md`)
+
+An estimate from an energy budget, not a measurement. Standing leap, level landing, no air
+drag, no run-up. c = 0.40 (ASSUMPTION).
+
+| Animal | Muscle share f (low / central / high) | Leap, low (m) | Leap, central (m) | Leap, high (m) | Straight up, central (m) |
+|--------|---------------------------------------|---------------|-------------------|----------------|--------------------------|
+| LCAT_6848 (ring-tailed lemur) | 0.12 / 0.14 / 0.25, BORROWED from other species | 0.86 | 1.47 | 3.32 | 0.68 |
+| GMOH_3185 (bushbaby) | 0.25 / 0.25 / 0.40, published for *Galago senegalensis* | 2.17 | 2.94 | 5.59 | 1.44 |
+| LTAR_1902 (slender loris) | none published | no estimate | no estimate | no estimate | no estimate |
+
+- Muscle work w: 45 J/kg (low, guinea fowl), 60 and 70 J/kg (central and high, Cuban tree
+  frog). Low = lowest f x lowest w, central = central x central, high = highest x highest.
+  The rule was fixed before the numbers were seen and nothing is fitted to a jump.
+- Every published number is in `results/published_muscle.csv` with its exact sentence and
+  the address it was read at.
+- Validation (bushbaby, straight up): predicted 1.44 m against the published 2.25 m (36 %
+  too low) and 1.74 m (17 % too low), both inside the low-high range of 1.06 to 2.77 m.
+  With the other published muscle share (0.06): 0.28 m, 88 % and 84 % too low, outside the
+  range. The mouse lemur check could not be run (no published muscle share, no measured
+  leg).
+- Lemur: the longest published lab running jump (2 m, a task distance with a run-up, not a
+  maximum) is longer than the central estimate, which is 27 % below it; it is inside the
+  low-high range. No measured maximum leap of a ring-tailed lemur was found.
+- Plausibility of the lemur's central leap: the implied mean push force is 4.8 body
+  weights (published peaks are 6 to 12). The implied mean muscle power is 640 W/kg,
+  above the 250 to 400 W/kg that muscle alone delivers, so the leap would need a tendon
+  spring or a longer push. Whether the lemur has one is not known here.
+- What moves the estimate most: the muscle share f (spread 233 % of the central leap),
+  then the muscle work w (144 %), the take-off angle (17 %) and c (5 %).
+
+The sections that follow are the earlier Models A and B. They are kept as what did not
+work: they need a push of about 27 body weights and predict that the loris out-leaps the
+bushbaby.
 
 ### Leg segments (`results/segment_lengths.csv`)
 
@@ -368,7 +427,15 @@ A bones-only model misses the reason a loris does not leap because it knows noth
 
 ## Simulator
 
-A local page that animates the leap and runs the model on your own animals.
+A local page that animates the leap and runs the model on your own animals. Since M9 its
+headline is the estimated maximum leap (Model C) with its low-high range, the bushbaby
+check and the flags (borrowed muscle share, estimate not measurement). The animation
+plays the central estimate with a faint band from the low to the high landing point.
+Models A and B and the force-limited leap are under "Earlier hypotheses that failed, and
+why"; beside a maximum estimate the force-limited leap is drawn as a landing mark only.
+An uploaded table may carry two optional columns, `muscle_fraction` and `taxon_group`
+(see `EXTRA_ADDITIONS.md`, section H); without them a borrowed muscle share is used and
+flagged.
 
 ```
 python -m leapsim.app
@@ -385,8 +452,9 @@ What the page does:
   (`leapsim.lemur`); the page paints that list and blends two neighbouring poses in a
   straight line so playback is smooth. Python stores as many poses as that blend needs (see
   the measured figures below). The page works out no pose and no number of its own.
-- Three views: "Close-up" (the force-limited leap of one animal), "All three models" (the
-  force-limited leap beside Models A and B, same scale, same clock) and "Yours vs the lemur"
+- Three views: "Close-up" (the estimated maximum leap of one animal, or its force-limited
+  leap when no estimate can be made), "All models" (the maximum estimate beside Models A
+  and B, same scale, same clock, with the force-limited leap as an open landing mark) and "Yours vs the lemur"
   (your animal and the reference lemur in two lanes, one above the other, on one scale and
   one clock, so neither hides the other).
 - Distances are measured at the hip: from the hip at take-off to the hip at landing. The
@@ -395,7 +463,7 @@ What the page does:
   speed 0.1x, 0.25x or 1x. Keys: Space plays or pauses, the left and right arrows step one
   frame (ten with Shift), Home goes to the start. The push-off is shown in slow motion. In
   the close-up and in "Yours vs the lemur" the flight is slowed 2 times as well and the clip
-  ends when those animals have landed; "All three models" shows the flight in real time on
+  ends when those animals have landed; "All models" shows the flight in real time on
   one clock. The tag at the top left of the picture always says which. With "reduce motion" set in the system the page
   does not start playing by itself.
 - "Record video" records the picture as it plays once and downloads a `.mp4` or `.webm`
@@ -476,7 +544,7 @@ off (the factor is printed on screen), then real time, at 30 frames per second. 
 close-up panel shares that clock, so the force-limited lemur lands early and then waits;
 the page's own close-up view does not have that wait.
 
-![Reference lemur: force-limited leap beside Models A and B](results/leap_simulator.gif)
+![Reference lemur: the maximum estimate beside Models A and B](results/leap_simulator.gif)
 
 ### The reference lemur
 

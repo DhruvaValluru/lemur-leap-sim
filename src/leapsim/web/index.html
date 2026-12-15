@@ -14,8 +14,9 @@
   <div class="top-text">
     <p class="eyebrow">leapsim, running on this computer only</p>
     <h1>Lemur leap simulator</h1>
-    <p class="lede">Watch one measured ring-tailed lemur leap as the project's model predicts, then add your own
-      animal's leg length and body mass to see it leap beside the lemur. Nothing you upload is saved or sent anywhere.</p>
+    <p class="lede">How far can a ring-tailed lemur leap at most? An estimate from an energy budget, with its range,
+      for one measured lemur. Add your own animal's leg length and body mass to see it leap beside the lemur.
+      Nothing you upload is saved or sent anywhere.</p>
   </div>
   <button type="button" id="theme" class="btn quiet" aria-pressed="false">Dark theme</button>
 </header>
@@ -29,6 +30,19 @@
 
 <main>
   <div class="tabpanel" id="panel-sim" role="tabpanel" aria-labelledby="tab-sim">
+  <section class="panel headline" id="headline" aria-labelledby="headline-title">
+    <div class="panel-head">
+      <h2 id="headline-title">Estimated maximum leap</h2>
+      <p class="sub" id="headline-explain">Calculating…</p>
+    </div>
+    <div class="max-cards" id="max-cards" aria-live="polite"></div>
+    <p class="max-validation" id="max-validation"></p>
+    <details class="col-help" id="max-how">
+      <summary>How the estimate was checked, and its rule</summary>
+      <ul id="max-checks" class="note-list"></ul>
+    </details>
+  </section>
+
   <section class="panel sim" aria-labelledby="sim-title">
     <div class="panel-head split">
       <div>
@@ -38,7 +52,7 @@
       <fieldset class="seg tabs" id="views">
         <legend class="visually-hidden">What to show</legend>
         <label><input type="radio" name="view" value="closeup" checked> <span>Close-up</span></label>
-        <label><input type="radio" name="view" value="models"> <span>All three models</span></label>
+        <label><input type="radio" name="view" value="models"> <span>All models</span></label>
         <label><input type="radio" name="view" value="versus" disabled> <span>Yours vs the lemur</span></label>
       </fieldset>
     </div>
@@ -88,8 +102,13 @@
 
     <p class="drawing-note" id="drawing-note"></p>
 
-    <div class="tiles" id="tiles" aria-live="polite"></div>
-    <p class="published" id="published"></p>
+    <details class="failed" id="failed">
+      <summary>Earlier hypotheses that failed, and why</summary>
+      <p class="hint first">These three were tried before the energy budget. They are kept so the reasons can be
+        checked. Choose "All models" above the picture to watch them beside the maximum estimate.</p>
+      <div class="tiles" id="tiles"></div>
+      <p class="published" id="published"></p>
+    </details>
 
     <div class="explain" aria-labelledby="explain-title">
       <h3 id="explain-title">What am I looking at?</h3>
@@ -114,7 +133,10 @@
       </div>
       <p class="hint">Columns: <code>name</code>, <code>mass_kg</code>, and either <code>L1_mm</code>,
         <code>L2_mm</code>, <code>L3_mm</code> (hip to knee, knee to ankle, ankle to the base of the fourth
-        toe) or <code>leg_length_mm</code> (the total).
+        toe) or <code>leg_length_mm</code> (the total). Optional, for the maximum estimate:
+        <code>muscle_fraction</code> (leaping muscle as a share of body mass, for example 0.14) and
+        <code>taxon_group</code> (<span id="group-list">bushbaby, lemur, loris or other</span>). Without them a
+        muscle fraction borrowed from other species is used, and flagged.
         <a href="/api/template" download="leap_template.csv">Download the template</a> with the measured animals as examples.</p>
 
       <p class="status" id="status" role="status"></p>
@@ -136,6 +158,12 @@
         </div>
         <label class="field"><span>or total leg length (mm), if you do not have the three parts</span>
           <input type="text" inputmode="decimal" id="m-total" autocomplete="off"></label>
+        <div class="grid2">
+          <label class="field"><span>Leaping-muscle share of body mass (optional)</span>
+            <input type="text" inputmode="decimal" id="m-f" autocomplete="off" placeholder="borrowed if empty"></label>
+          <label class="field"><span>Kind of animal (optional)</span>
+            <select id="m-group"><option value="">other / not sure</option></select></label>
+        </div>
         <div class="row">
           <button type="submit" class="btn primary">Add and analyse</button>
           <button type="button" class="btn" id="clear">Clear my animals</button>
@@ -179,7 +207,7 @@
       <summary>What the columns mean</summary>
       <dl id="col-help"></dl>
     </details>
-    <h3 id="bars-title">Leap distance by model</h3>
+    <h3 id="bars-title">Leap distance: the maximum estimate and the earlier hypotheses</h3>
     <p class="hint" id="bars-hint"></p>
     <div class="stage bars-stage">
       <canvas id="bars" role="img" aria-label="Bar chart of leap distance for each animal and model. The same numbers are in the results table."></canvas>
@@ -191,9 +219,9 @@
     <section class="panel" aria-labelledby="bones-title">
       <div class="panel-head split">
         <div>
-          <h2 id="bones-title">What Models A and B were built from</h2>
-          <p class="sub">The CT pictures the leg lengths were measured on, the lengths themselves, and how each
-            model turns them into a leap. Pick an animal.</p>
+          <h2 id="bones-title">What the models were built from</h2>
+          <p class="sub">The CT pictures the leg lengths were measured on, the lengths themselves, and how the
+            maximum estimate and the earlier Models A and B turn them into a leap. Pick an animal.</p>
         </div>
         <fieldset class="seg wrap" id="animal-pick">
           <legend class="visually-hidden">Animal</legend>
@@ -248,7 +276,8 @@
         </div>
         <fieldset class="seg" id="model-pick">
           <legend>Model</legend>
-          <label><input type="radio" name="bmodel" value="A" checked> <span>Model A</span></label>
+          <label><input type="radio" name="bmodel" value="C" checked> <span>Maximum estimate (C)</span></label>
+          <label><input type="radio" name="bmodel" value="A"> <span>Model A</span></label>
           <label><input type="radio" name="bmodel" value="B"> <span>Model B</span></label>
         </fieldset>
       </div>
@@ -256,7 +285,7 @@
       <p class="drawing-note" id="chain-warning"></p>
       <div class="uses">
         <div class="use measured"><h3>Measured</h3><ul id="use-measured"></ul></div>
-        <div class="use assumed"><h3>Assumed</h3><ul id="use-assumed"></ul></div>
+        <div class="use assumed"><h3>Assumed, or published for other animals</h3><ul id="use-assumed"></ul></div>
         <div class="use unused"><h3>Not used at all</h3><ul id="use-unused"></ul></div>
       </div>
     </section>

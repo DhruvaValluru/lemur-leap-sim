@@ -120,11 +120,16 @@ def test_reference_endpoint(server):
     assert "no human has checked" in notes
     scene = data["scene"]
     assert len(scene["times"]) == app.SCENE_FRAMES
-    assert [a["model"] for a in scene["actors"]] == ["A", "B", "force_limited"]
+    # Models A and B and the main leap: since M9 that is the maximum estimate; the force-limited
+    # leap is its landing mark on the ground
+    assert [a["model"] for a in scene["actors"]] == ["A", "B", "max_estimate"]
+    assert [m["model"] for m in scene["actors"][-1]["marks"]] == ["force_limited"]
+    assert scene["actors"][-1]["marks"][0]["range_m"] == expected["models"]["force_limited"]["max_range_m"]
     assert {a["who"] for a in scene["actors"]} == {"reference"}
     animal = data["reference"]["animal"]
     for a in scene["actors"]:
-        assert a["range_m"] == pytest.approx(expected["models"][a["model"]]["max_range_m"], rel=1e-12)
+        solved = expected["max_estimate"]["central"] if a["model"] == "max_estimate" else expected["models"][a["model"]]
+        assert a["range_m"] == pytest.approx(solved["max_range_m"], rel=1e-12)
         # the hip lands exactly at the range (x = 0 is the hip at take-off); the frames after the
         # landing instant are the illustrative settle, where the hip eases a little forward
         plan = simvideo.actor_leap(a)
@@ -170,7 +175,7 @@ def test_posting_the_template_returns_the_committed_numbers(server):
     scene = data["scene"]
     assert scene["user_row"] == 1
     assert [(a["who"], a["model"]) for a in scene["actors"]] == [
-        (who, m) for who in ("reference", "user") for m in ("A", "B", "force_limited")]
+        (who, m) for who in ("reference", "user") for m in ("A", "B", "max_estimate")]
     assert all(len(pts) == len(scene["times"]) for a in scene["actors"] for pts in a["points"].values())
 
 
@@ -687,7 +692,7 @@ def test_analyze_answer_with_a_user_animal_stays_small(server):
 def test_model_colours_for_both_themes(server):
     data = json.loads(call(server, "GET", "/api/reference")[2])
     assert data["model_colours"] == simvideo.MODEL_COLOURS
-    assert set(data["model_colours_dark"]) == set(reference.MODEL_KEYS)
+    assert set(data["model_colours_dark"]) == set(reference.ALL_KEYS) == set(reference.MODEL_KEYS) | {"max_estimate"}
     assert all(re.fullmatch(r"#[0-9a-f]{6}", v) for v in data["model_colours_dark"].values())
 
 
@@ -991,11 +996,11 @@ def test_page_joins_name_tags_only_for_equal_leaps_not_for_equal_pixels():
       console.log(JSON.stringify({{ ref: ref.map(function (g) {{ return g.text; }}),
                                    user: user.map(function (g) {{ return g.text; }}) }}));
     """)
-    assert sorted(out["ref"]) == ["A", "B", "force_limited"]              # 0.83 / 3.56 / 9.38 m: three tags
+    assert sorted(out["ref"]) == ["A", "B", "max_estimate"]               # three different leaps: three tags
     assert not any("=" in text for text in out["ref"])
     same = {a["model"]: a["same_leap"] for a in scene["actors"] if a["who"] == "user"}
     assert same["A"] == ["B"]                                             # the anchor animal: A and B coincide
-    assert sorted(out["user"]) == ["B = A", "force_limited"]
+    assert sorted(out["user"]) == ["B = A", "max_estimate"]
 
 
 def test_page_shortens_a_lane_title_that_does_not_fit():

@@ -315,6 +315,38 @@ def estimate(L1, L2, L3, mass_kg, c=takeoff.C_CROUCH, taxon_group=DEFAULT_GROUP,
                  f"straight up about {rise_m['central']:.1f} m ({rise_m['low']:.1f} to {rise_m['high']:.1f} m)")
 
 
+def slim(estimate):
+    """The estimate in a small form, for a table of many animals: the sources are named by their
+    row id in results/published_muscle.csv instead of quoted, the low and high leaps are kept as
+    range_m and rise_m only, and the texts that are the same for every animal are left out."""
+    out = {k: v for k, v in estimate.items() if k not in ("rule", "label", "short", "low", "high")}
+    if estimate["central"] is not None:
+        out["central"] = {k: v for k, v in estimate["central"].items() if k != "label"}
+    out["f"] = {k: v for k, v in estimate["f"].items() if k != "sources"}
+    out["f"]["source_ids"] = [src["id"] for src in estimate["f"]["sources"]]
+    out["w"] = {k: v for k, v in estimate["w"].items() if k != "sources"}
+    out["w"]["source_ids"] = [estimate["w"]["sources"][level]["id"] for level in LEVELS]
+    out["checks"] = [dict({k: v for k, v in ch.items() if k != "source"}, source_id=ch["source"]["id"])
+                     for ch in estimate["checks"]]
+    return out
+
+
+COMPACT_DIGITS = 4      # decimals of the leap distances in the compact form (0.1 mm)
+
+
+def compact(estimate):
+    """The few values a table line shows: status, where f comes from, low/central/high leap and rise
+    in m (rounded to COMPACT_DIGITS decimals). The full estimate stays with the chosen animal."""
+    out = dict(status=estimate["status"], borrowed=estimate["borrowed"], f=dict(kind=estimate["f"]["kind"]),
+               range_m=None, rise_m=None, central=None)
+    for key in ("range_m", "rise_m"):
+        if estimate[key] is not None:
+            out[key] = {level: round(estimate[key][level], COMPACT_DIGITS) for level in LEVELS}
+    if out["range_m"] is not None:
+        out["central"] = dict(max_range_m=out["range_m"]["central"])
+    return out
+
+
 # =============================================================================================
 # the measured animals, the validation and the sensitivity table
 # =============================================================================================

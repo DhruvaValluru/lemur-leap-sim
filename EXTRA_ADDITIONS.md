@@ -472,17 +472,17 @@ Needs only section A (steps 1 to 3). No scans, no internet.
    address yourself. Stop it with Ctrl+C. It listens on this computer only.
 
 2. On load the page plays the reference lemur (one measured ring-tailed lemur) in
-   close-up: the force-limited leap. The controls:
+   close-up: the estimated maximum leap (Model C). The controls:
 
    | Control | What it does |
    |---------|--------------|
-   | Close-up / All three models / Yours vs the lemur | What is shown: one animal's force-limited leap; the three models on one scale; your animal and the lemur in two lanes, one above the other, on one scale and one clock (after you add an animal). |
+   | Close-up / All models / Yours vs the lemur | What is shown: one animal's estimated maximum leap (its force-limited leap when no estimate can be made), with a faint band from the low to the high estimate; the maximum estimate beside Models A and B on one scale, with the force-limited leap as an open landing mark; your animal and the lemur in two lanes, one above the other, on one scale and one clock (after you add an animal). |
    | Restart, Play/Pause | Start again, or stop and go. Space does the same as Play/Pause. |
    | -1 frame, +1 frame | Step one frame of the 30 per second clip. The left and right arrow keys do the same; with Shift they step ten. Home goes to the start. |
    | The slider | Drag to any moment. The time is printed beside it and in the picture. |
-   | Speed 0.1x / 0.25x / 1x | Slows the whole clip. The push-off is already shown in slow motion. In the close-up and in "Yours vs the lemur" the flight is slowed 2 times too; "All three models" shows the flight in real time. The tag at the top left of the picture says which. |
+   | Speed 0.1x / 0.25x / 1x | Slows the whole clip. The push-off is already shown in slow motion. In the close-up and in "Yours vs the lemur" the flight is slowed 2 times too; "All models" shows the flight in real time. The tag at the top left of the picture says which. |
    | Record video | Records the picture while the clip plays once, then downloads a `.mp4` or `.webm`. Press again to stop early. If the browser cannot record, the button says so; use the "Rendered by Python" link beside it. |
-   | Show (All three models only) | Tick or untick each model. |
+   | Show (All models only) | Tick or untick each model. |
    | Dark theme / Light theme | Switches the colours. |
 
 3. Make a CSV with one animal per row. Use "Download the template" on the page, or copy
@@ -496,6 +496,13 @@ Needs only section A (steps 1 to 3). No scans, no internet.
    | `L2_mm` | yes, or use `leg_length_mm` | Knee to ankle, in mm | 5 to 250 |
    | `L3_mm` | yes, or use `leg_length_mm` | Ankle to the far end of the fourth metatarsal, in mm | 5 to 250 |
    | `leg_length_mm` | instead of the three | Total leg length in mm. It is split using the reference lemur's proportions and the row is flagged "segments assumed". | 15 to 750 |
+   | `muscle_fraction` | no | Mass of the hind-limb muscles that power the leap, divided by body mass. Used by the maximum estimate (Model C). Empty: a published value for the `taxon_group` is used, or one borrowed from other species, and the row says so. | 0.01 to 0.60 |
+   | `taxon_group` | no | Which published muscle fraction to use when `muscle_fraction` is empty. `bushbaby`: its own published value. `lemur` and `other`: borrowed from five other species and flagged. `loris`: no estimate, because none is published. Empty means `other`. | `bushbaby`, `lemur`, `loris`, `other` |
+
+   The page's headline, "Estimated maximum leap", is an estimate from an energy budget, not
+   a measurement. It always shows a low-high range. The values behind it are in
+   `results/published_muscle.csv`; the method and its check on the bushbaby are in
+   `results/maxleap.md`.
 
    Example:
 

@@ -1,8 +1,8 @@
 # State
 
 ## Now
-Milestone: M8 (attempt 9 awaiting check)
-Attempt: 9
+Milestone: M9 (attempt 1 awaiting check)
+Attempt: 1
 Last good commit: see git log
 Passed: M0-M7 (M2 and later for 3 of 5 animals); M8 attempts 5-8 not yet passed by a checker
 
@@ -35,6 +35,7 @@ M8 a7 | fixes for the first check of attempts 5-6: anatomical tier requires the 
 M8 a8 | second-check fixes: tags joined by "=" only for identical leaps (Python field same_leap), tags clear of bodies (page and GIF), hip-behind-toe made first preference, plain crouch sentence for adapted legs, CSS columns, fitting lane titles, skip reasons | tests 718/718 here, 0 skipped | DONE, one local commit, not pushed; SPEC /api/video line and a stray Downloads file left for the user
 M8 a9 | "Bones and inputs" tab: bones.py + /api/inputs + whitelisted /api/bones/<animal>/<kind>, accessible tabs, picture dialog, to-scale leg, model chain; video tag head room; SPEC M8 item 7 (user-ordered) | tests 792/792 here, 0 skipped | DONE, uncommitted (told not to commit); awaiting check
 M8 a10 | ship the "Bones and inputs" tab as left by a9: full pytest, one headless Chrome screenshot of ?tab=bones (light, pictures load, no overlap), commit and push | tests 792/792 here, 0 skipped | DONE, pushed
+M9 a1 | Model C energy budget from results/published_muscle.csv (maxleap.py), bushbaby validation, page headline + range + flags, README rewritten | tests 818/818 here, 0 skipped | DONE, committed locally (not pushed); lemur 1.47 m (0.86-3.32), bushbaby check 36 % too low vs 2.25 m
 
 ## Lessons
 (max 8, carried into every builder prompt)

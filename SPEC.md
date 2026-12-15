@@ -377,6 +377,75 @@ and body weights can be uploaded and analysed.
   to a committed file or a function output; every assumption is
   labelled on screen.
 
+### M9 Maximum leap estimate (Model C)
+(User-ordered amendment, additive. Models A, B and the force-limited
+leap stay as documented failed hypotheses.)
+
+Goal: answer "how far can a ring-tailed lemur leap at most?" with an
+energy-budget ESTIMATE and its range.
+
+Method (src/leapsim/maxleap.py):
+- E = w * f * m. m body mass (kg), f mass of the leaping hind-limb
+  muscles as a fraction of body mass, w most work per kg of muscle in
+  one contraction (J/kg).
+- 0.5 m v^2 = E - m g d sin(theta), d = L (1 - c). This is the push-off
+  model of section 5 with k = E / (m g d); takeoff.py and flight.py are
+  reused unchanged. Vertical rise = E / (m g) - d.
+- Every published value is a row of results/published_muscle.csv with
+  its exact quote, citation and URL, and is read from that file. No
+  published number is typed into Python.
+- Range rule, fixed before the numbers are seen: low = lowest f x
+  lowest w, central = central x central, high = highest x highest.
+- A species without a published f borrows one from other species and
+  is flagged BORROWED; where borrowing is not defensible the answer is
+  "cannot estimate".
+- Plausibility checks, reported and never used to adjust: implied mean
+  push force in body weights; implied mean muscle power in W/kg.
+
+Validation rule: the formula is run on the bushbaby with its own
+published f and compared with published bushbaby jumps. The error is
+reported as it is, inside or outside the low-high range. Any other
+published test (mouse lemur, lemur) is run if its inputs exist and
+reported as NOT RUN otherwise. Nothing is changed after the comparison.
+
+Outputs: results/maxleap.csv, results/maxleap.md (with a sensitivity
+table over f, w, c and take-off angle), written by run_all. Every
+analysed row and the page carry the model "max_estimate" (central, low,
+high, flags). Upload columns muscle_fraction and taxon_group are
+optional. The page's headline is the estimated maximum leap with its
+range; A, B and force-limited are under "Earlier hypotheses that
+failed, and why".
+
+Pass rule: no fitted parameter; every published number in
+results/published_muscle.csv has a quote and a URL; the validation is
+reported with its actual error, good or bad; the headline shows a
+range, not a single falsely precise number; borrowed inputs are flagged
+on screen; all tests pass.
+
+Assumptions (M9):
+- w: 45 (guinea fowl), 60 and 70 J/kg (Cuban tree frog). Higher
+  published values (bonobo, 119 J/kg) are in the sensitivity table only.
+- Borrowed f: all five species of the one comparative table that was
+  opened; central = their median.
+- Bushbaby f: 0.25 / 0.25 / 0.40. The other published value (0.06) is
+  shown as a second validation run, not hidden.
+- The validation uses the measured Galago moholi leg with the muscle
+  fraction published for Galago senegalensis.
+- Loris: cannot estimate. Mouse lemur validation: not run (no f, no
+  measured leg).
+- Mean muscle power uses the constant-force push time 2 d / v.
+- User muscle_fraction is accepted from 0.01 to 0.60; blank taxon_group
+  means "other".
+- The older results table (results_csv) keeps its columns; the maximum
+  estimate has its own columns beside it.
+- In the animation the maximum estimate is the main leap. Beside it the
+  force-limited leap is a landing mark on the ground, not a fourth
+  animal, to keep one answer under the 1.5 MB budget. An animal without
+  an estimate keeps the force-limited leap as its animal.
+- In an answer for many animals only the chosen animal carries its full
+  estimate (flags, checks); the other table lines carry status, source
+  of f, and low/central/high leap and rise.
+
 ## 7. Limits to state in the write-up
 - One animal per species.
 - Scans are cadavers. Bones only, no muscle data.

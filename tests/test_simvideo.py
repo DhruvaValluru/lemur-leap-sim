@@ -69,7 +69,7 @@ def test_scene_numbers_are_the_reference_numbers():
     assert [a["model"] for a in scene["actors"]] == list(simvideo.DRAW_ORDER)
     assert {a["who"] for a in scene["actors"]} == {"reference"}
     for a in scene["actors"]:
-        m = ref["models"][a["model"]]
+        m = ref["max_estimate"]["central"] if a["model"] == reference.MAX_ESTIMATE else ref["models"][a["model"]]
         assert a["range_m"] == pytest.approx(m["max_range_m"], rel=1e-12)
         assert a["k"] == m["k"]
         assert a["takeoff_s"] == pytest.approx(m["pushoff_time_s"], rel=1e-12)
@@ -82,8 +82,10 @@ def test_scene_numbers_are_the_reference_numbers():
         assert all(y >= -1e-12 for pts in a["points"].values() for _, y in pts)
         assert all(len(pts) == 30 for pts in a["points"].values())
         assert a["coat"] == "ringtail" and a["tier"] == "anatomical" and a["settle"] is True
-        assert a["detail"] == ("full" if a["model"] == "force_limited" else "lite")
-        assert a["tint"] == (None if a["model"] == "force_limited" else a["colour"])
+        # the main leap (since M9 the maximum estimate) is drawn in full and untinted
+        assert a["main"] is (a["model"] == reference.MAX_ESTIMATE)
+        assert a["detail"] == ("full" if a["main"] else "lite")
+        assert a["tint"] == (None if a["main"] else a["colour"])
         assert a["end_s"] == pytest.approx(a["landing_s"] + lemur.SETTLE_S)
     # the clip ends when the last animal has settled; the model's last landing is t_max minus the settle
     assert scene["t_max"] == max(a["end_s"] for a in scene["actors"]) == scene["times"][-1]
@@ -125,7 +127,8 @@ def test_each_view_of_the_page_has_its_own_timeline():
     scene = simvideo.build_scene(user_row=row, n_frames=2)
     tls = scene["timelines"]
     assert set(tls) == {"models", "closeup_reference", "closeup_user", "versus"}
-    fl = {a["who"]: a for a in scene["actors"] if a["model"] == reference.FORCE_LIMITED}
+    fl = {a["who"]: a for a in scene["actors"] if a["main"]}      # the leap each close-up shows
+    assert {a["model"] for a in fl.values()} == {reference.MAX_ESTIMATE}
     slow = simvideo.CLOSE_FLIGHT_SLOWDOWN
     assert slow == 2.0
     for name, group in (("closeup_reference", [fl["reference"]]), ("closeup_user", [fl["user"]]),
@@ -179,7 +182,8 @@ def test_user_row_is_drawn_beside_the_reference(tmp_path):
     assert [a["who"] for a in scene["actors"]] == ["reference"] * 3 + ["user"] * 3
     assert scene["user_name"] == r"My \$big\$ <b>sifaka</b>"          # no mathtext, kept as text
     for a in scene["actors"][3:]:
-        assert a["range_m"] == pytest.approx(row["models"][a["model"]]["max_range_m"], rel=1e-12)
+        m = row["max_estimate"]["central"] if a["model"] == reference.MAX_ESTIMATE else row["models"][a["model"]]
+        assert a["range_m"] == pytest.approx(m["max_range_m"], rel=1e-12)
     gif = simvideo.make_video(tmp_path / "u.gif", user_row=row, n_frames=10, mp4=False)
     with Image.open(gif) as im:
         assert im.n_frames > 1
@@ -255,8 +259,8 @@ def test_caption_says_illustration_and_not_a_maximum_force():
                  "change no number", "submaximal lab jumps", "not the animal's maximum force", "can leap farther"):
         assert word in text, word
     assert "stick diagram" not in text
-    # the crouch sentence of the force-limited reference animal, with its numbers from the plan
-    fl = next(a for a in scene["actors"] if a["model"] == reference.FORCE_LIMITED)
+    # the crouch sentence of the reference animal's main leap, with its numbers from the plan
+    fl = next(a for a in scene["actors"] if a["main"])
     leap = simvideo.actor_leap(fl)
     assert fl["notes"] == leap.notes and fl["notes"][0] in scene["caption"]
     assert f"the hip starts {leap.crouch_hip_toe_per_L:.2f} leg lengths from the toe, not c = 0.40" in text
@@ -268,7 +272,7 @@ def test_user_animal_has_a_plain_coat_and_its_notes_are_shown():
     scene = simvideo.build_scene(user_row=odd, n_frames=4)
     user = [a for a in scene["actors"] if a["who"] == "user"]
     assert {a["coat"] for a in user} == {"plain"} and {a["coat"] for a in scene["actors"][:3]} == {"ringtail"}
-    fl = next(a for a in user if a["model"] == reference.FORCE_LIMITED)
+    fl = next(a for a in user if a["main"])
     assert fl["tier"] != "anatomical" and fl["notes"]
     assert any(line.startswith("odd one: ") and fl["notes"][-1] in line for line in scene["caption"])
 

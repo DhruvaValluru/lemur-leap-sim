@@ -22,7 +22,7 @@ import math
 import re
 import struct
 
-from leapsim import analyze, experiments, measure, reference, takeoff
+from leapsim import analyze, experiments, maxleap, measure, reference, takeoff
 
 REPO = measure.DEFAULT_SEGMENT_TABLE.parents[1]
 REVIEW_DIR = experiments.RESULTS_DIR / "landmark_review"
@@ -90,7 +90,10 @@ DIAGRAM_NOTE = (
     "(right angles at knee and ankle) is ILLUSTRATION ONLY: the models use the three lengths, not a pose."
 )
 KIND_LABELS = {"measured": "measured", "assumed": "assumed", "calibrated": "assumed (calibration)",
-               "computed": "computed"}
+               "computed": "computed", "published": "published", "borrowed": "borrowed",
+               "missing": "no published value"}
+CHAIN_C = "C"                                   # the maximum estimate (leapsim.maxleap), shown first
+CHAIN_MODELS = (CHAIN_C,) + MODELS
 
 
 def _read(path):
@@ -350,6 +353,85 @@ def model_chain(row, model, solved, c, calibration):
                 same_as_anchor=bool(model == "B" and row["taxon"] == experiments.ANCHOR_TAXON), animal=name)
 
 
+def max_chain(row, estimate, c):
+    """The numbers the maximum estimate (Model C, leapsim.maxleap) uses for one animal, in order.
+
+    Same shape as model_chain. estimate: maxleap.estimate(...) for this animal. With no estimate
+    the chain stops at the missing muscle fraction and says why.
+    """
+    name = f"{row['taxon']}_{row['dlc_id']}"
+    L_mm = row["L_m"] * 1000.0
+    d_mm = L_mm * (1 - c)
+    steps = [
+        _step("mass", "Body mass m", f"{row['mass_kg']:g} kg", "The adult mass of the scanned individual.",
+              "results/segment_lengths.csv (Duke Lemur Center weight records)", "measured"),
+    ]
+    ok = estimate["status"] == "ok"
+    f, w = estimate["f"], estimate["w"]
+    ids = ", ".join(src["id"] for src in f["sources"])
+    if f["kind"] == "none" or f["central"] is None:
+        steps.append(_step("f", "Muscle fraction f", "no value", estimate["reason"],
+                           f"{maxleap.PUBLISHED_FILE} (row {ids})", "missing"))
+    else:
+        kind = {"borrowed": "borrowed", "own": "published", "user": "assumed"}[f["kind"]]
+        steps.append(_step(
+            "f", "Muscle fraction f", f"{f['central']:g} of body mass ({f['low']:g} to {f['high']:g})",
+            "The mass of the hind-limb muscles that power a leap, divided by body mass. No muscle was measured "
+            "in this project. " + estimate["flags"][0],
+            f"{maxleap.PUBLISHED_FILE} (rows {ids}), each with its quote and URL", kind))
+        steps.append(_step(
+            "w", "Muscle work w", f"{w['central']:g} J per kg of muscle ({w['low']:g} to {w['high']:g})",
+            "The most mechanical work a kilogram of vertebrate skeletal muscle has been found to deliver in one "
+            f"jump. Low: {w['sources']['low']['species']}. Central and high: {w['sources']['high']['species']}, "
+            "per kg of all hind-limb muscle and per kg of the muscle that powers the jump. Not measured on a lemur.",
+            f"{maxleap.PUBLISHED_FILE} (rows " + ", ".join(w["sources"][lv]["id"] for lv in maxleap.LEVELS) + ")",
+            "published"))
+    if ok:
+        lo, mid, hi = estimate["low"], estimate["central"], estimate["high"]
+        steps.append(_step(
+            "E", "Energy for one leap E", f"{mid['energy_J']:.1f} J ({lo['energy_J']:.1f} to {hi['energy_J']:.1f})",
+            f"E = w × f × m = {w['central']:g} × {f['central']:g} × {row['mass_kg']:g}. " + maxleap.ESTIMATE_NOTE,
+            "maxleap.energy_available", "computed"))
+    steps += [
+        _step("L", "Leg length L", f"{L_mm:.1f} mm",
+              f"L1 + L2 + L3 = {row['L1_m'] * 1000.0:.1f} + {row['L2_m'] * 1000.0:.1f} + "
+              f"{row['L3_m'] * 1000.0:.1f} mm, the three straight lines in the pictures above.",
+              "results/segment_lengths.csv (landmarks placed by an AI model, not checked by a human)", "measured"),
+        _step("c", "Crouch fraction c", f"{c:.2f}",
+              "How folded the leg is before the push, as a fraction of leg length. Nobody measured it for "
+              "these animals. It matters little here: the energy is fixed, c only sets how much of it is spent "
+              "lifting the body during the push.", "ASSUMPTION (takeoff.C_CROUCH is 0.40)", "assumed"),
+        _step("d", "Push-off distance d", f"{d_mm:.1f} mm",
+              f"d = L × (1 − c) = {L_mm:.1f} mm × (1 − {c:.2f}).", "takeoff.pushoff_distance_m", "computed"),
+    ]
+    numbers = None
+    if ok:
+        steps += [
+            _step("angle", "Best take-off angle", f"{mid['best_angle_deg']:.1f}°",
+                  "The angle that gives the longest leap (found numerically).", "flight.best_angle", "computed"),
+            _step("speed", "Take-off speed", f"{mid['takeoff_speed_ms']:.2f} m/s",
+                  "From the energy balance ½ m v² = E − m g d sin(angle): the energy left after lifting the body "
+                  "through the push.", "maxleap.takeoff_speed_energy (takeoff.takeoff_speed)", "computed"),
+            _step("range", "Estimated maximum leap",
+                  f"{mid['max_range_m']:.2f} m ({lo['max_range_m']:.2f} to {hi['max_range_m']:.2f})",
+                  "A drag-free flight from that speed and angle, landing at take-off height. " + maxleap.RANGE_RULE,
+                  "flight (through flight.best_angle)", "computed"),
+            _step("rise", "Rise in a straight-up jump",
+                  f"{mid['max_vertical_rise_m']:.2f} m ({lo['max_vertical_rise_m']:.2f} to "
+                  f"{hi['max_vertical_rise_m']:.2f})",
+                  "If the same energy went straight up: E / (m g) − d.", "takeoff.vertical_rise_m", "computed"),
+        ]
+        for ch in estimate["checks"]:
+            steps.append(_step(
+                "check_" + ch["check"], "Check: " + ("mean push force" if ch["check"] == "force" else "muscle power"),
+                f"{ch['value']:.1f} body weights" if ch["check"] == "force" else f"{ch['value']:.0f} W per kg of muscle",
+                ch["text"], f"{maxleap.PUBLISHED_FILE} (row {ch['source']['id']})", "computed"))
+        numbers = {col: float(mid[col]) for col in experiments.MODEL_COLUMNS}
+    return dict(model=CHAIN_C, label=maxleap.LABEL, steps=steps, numbers=numbers, same_as_anchor=False, animal=name,
+                status=estimate["status"], reason=estimate["reason"], flags=list(estimate["flags"]),
+                range_m=estimate["range_m"], rise_m=estimate["rise_m"])
+
+
 def calibration(c, table):
     """The one fitted value of Models A and B and what it rests on (see takeoff.calibrate_k)."""
     seg = experiments._measured(table)
@@ -427,6 +509,10 @@ def _animal(row, c, table, cal, bounds, files):
             files=[f"data/landmarks/{animal_id}_r{k}.mrk.json" for k in (1, 2)])
 
     solved = reference.solve_models(row["L1_m"], row["L2_m"], row["L3_m"], row["mass_kg"], c, table)
+    estimate = maxleap.estimate(row["L1_m"], row["L2_m"], row["L3_m"], row["mass_kg"], c,
+                                maxleap.TAXON_GROUP.get(taxon, maxleap.DEFAULT_GROUP))
+    chains = {m: model_chain(row, m, solved[m], c, cal) for m in MODELS}
+    chains[CHAIN_C] = max_chain(row, estimate, c)
     return dict(
         id=animal_id, taxon=taxon, dlc_id=str(row["dlc_id"]), species=species, common_name=common, role=role,
         title=(f"{common[0].upper()}{common[1:]}" if common else species),
@@ -436,7 +522,7 @@ def _animal(row, c, table, cal, bounds, files):
         numbers={k: float(row[k]) for k in ("L1_m", "L2_m", "L3_m", "L_m", "mass_kg", "rel_leg_length",
                                              "max_round_diff_pct")},
         mass=mass, table=table_rows, rounds=round_table, diagram=leg_diagram(row, bounds),
-        models={m: model_chain(row, m, solved[m], c, cal) for m in MODELS},
+        models=chains,
     )
 
 
@@ -465,7 +551,20 @@ def inputs_payload(c=takeoff.C_CROUCH, table=None):
     shown = any(i["available"] for a in animals for i in a["images"])
     have_text = all(a["attribution"] is not None for a in animals)
     return dict(
-        c=c, c_default=takeoff.C_CROUCH, models=list(MODELS),
+        c=c, c_default=takeoff.C_CROUCH, models=list(MODELS), chain_models=list(CHAIN_MODELS),
+        chain_short={CHAIN_C: "Maximum estimate (C)", **{m: f"Model {m}" for m in MODELS}},
+        chain_notes={
+            CHAIN_C: maxleap.validation_line(maxleap.validation(c, table)),
+            **{m: cal["warning"] for m in MODELS}},
+        max_inputs=dict(
+            measured=["Adult body mass of the scanned individual.",
+                      "Three leg lengths from landmark points on a CT scan of that individual. " + AI_NOTE],
+            assumed=["The muscle fraction f and the muscle work w are PUBLISHED values from other animals "
+                     f"({maxleap.PUBLISHED_FILE}); no muscle was measured here. Where a species has no published "
+                     "fraction it is borrowed from other species and flagged.",
+                     maxleap.ESTIMATE_NOTE, f"c = {c:.2f}, the crouch fraction.", maxleap.RANGE_RULE],
+            not_used=["The bushbaby record jump: it is used only to CHECK this model, never to set a number.",
+                      "A run-up, a height drop, a springy branch, arm swing, the tail, air drag."]),
         model_labels={m: reference.MODEL_LABELS[m] for m in MODELS},
         model_short={m: f"Model {m}" for m in MODELS},
         animals=animals, blocked=blocked, calibration=cal,

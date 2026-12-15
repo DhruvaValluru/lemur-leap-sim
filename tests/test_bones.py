@@ -486,7 +486,7 @@ def test_video_name_tags_stay_above_their_animal_through_the_whole_flight():
     fig = simvideo._Figure(scene)
     try:
         wide = [s for s in fig.sets if s["ax"] is fig.ax_wide]
-        assert {s["a"]["model"] for s in wide} == {"A", "B", "force_limited"}
+        assert {s["a"]["model"] for s in wide} == {"A", "B", "max_estimate"}
         checked = 0
         for now in scene["times"]:
             fig.render(now)

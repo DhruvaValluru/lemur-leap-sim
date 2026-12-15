@@ -8,7 +8,7 @@ No TIFFs are read and no network is used.
 import sys
 from pathlib import Path
 
-from leapsim import analyze, animate, experiments, measure, simvideo, takeoff
+from leapsim import analyze, animate, experiments, maxleap, measure, simvideo, takeoff
 
 REPO = Path(__file__).resolve().parents[2]
 RESULTS_DIR = experiments.RESULTS_DIR
@@ -25,6 +25,7 @@ REGENERATED = (
     "exp3_scatter.csv", "exp3_scatter.png",
     "leaps.gif", "leaps.png",
     "leap_simulator.gif", "leap_simulator_table.csv",
+    maxleap.CSV_NAME, maxleap.MD_NAME,
 )
 SKIPPED_LINE = (
     "SKIPPED (needs local data): results/segment_lengths.csv is used as committed; rebuilding it needs "
@@ -123,6 +124,14 @@ def run(out_dir=None, data_dir=None):
     (out_dir / "leap_simulator_table.csv").write_text(analyze.results_csv(sim_table), encoding="utf-8")
     wrote(out_dir / "leap_simulator_table.csv")
 
+    # M9: the maximum estimate (Model C, energy budget) with its validation and sensitivity table.
+    # Its published inputs are read from the committed results/published_muscle.csv (written by hand).
+    for path in maxleap.write_results(out_dir, c, table):
+        wrote(path)
+    for m in maxleap.measured_estimates(c, table):
+        print(f"maximum estimate, {m['animal']} ({m['species']}): {m['estimate']['headline']}")
+    print(maxleap.validation_line(maxleap.validation(c, table)))
+
     missing = [name for name in REGENERATED if not (out_dir / name).is_file()]
     print()
     print("Summary")
@@ -133,7 +142,7 @@ def run(out_dir=None, data_dir=None):
     else:
         print(f"Needs local data (not regenerated here): results/{SEGMENT_CSV}; " + OVERLAY_NOTE)
     print("Written by hand, not regenerated: results/species_comparison.md, results/experiments.md, "
-          "results/landmark_checks.md, results/landmark_review/blocked.md, README.md")
+          "results/landmark_checks.md, results/landmark_review/blocked.md, results/published_muscle.csv, README.md")
     if out_dir != RESULTS_DIR:
         print(f"Output folder for this run: {out_dir}")
     if missing:

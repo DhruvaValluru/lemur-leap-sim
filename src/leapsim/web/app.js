@@ -12,8 +12,10 @@
 "use strict";
 
 (function () {
-  var MODEL_ORDER = ["force_limited", "B", "A"];   // display order: the force-limited leap first
-  var DRAW_ORDER = ["A", "B", "force_limited"];    // drawn last = on top
+  var MAX = "max_estimate";                        // Model C, the headline (numbers from leapsim.maxleap)
+  var EARLIER = ["force_limited", "B", "A"];       // the earlier hypotheses, kept as documented failures
+  var MODEL_ORDER = [MAX].concat(EARLIER);         // display order: the maximum estimate first
+  var DRAW_ORDER = ["A", "B", "force_limited", MAX];   // drawn last = on top (Python decides which exist)
   var VIEWS = ["closeup", "models", "versus"];
   var THEMES = ["light", "dark"];
   var TABS = ["sim", "bones"];
@@ -36,7 +38,7 @@
     actors: [],          // scene actors prepared for painting
     view: "closeup",     // closeup | models | versus
     focus: "reference",  // which animal the close-up shows
-    visible: { A: true, B: true, force_limited: true },
+    visible: { A: true, B: true, force_limited: true, max_estimate: true },
     theme: "light",
     css: {},
     speed: 0.25,
@@ -54,7 +56,7 @@
     inputs: null,        // last /api/inputs answer (what Models A and B were built from)
     inputsC: null,       // the crouch fraction that answer was made for
     banimal: null,       // animal shown on the Bones and inputs tab
-    bmodel: "A",         // model whose chain of numbers is shown there
+    bmodel: "C",         // model whose chain of numbers is shown there (C = the maximum estimate)
     shownAnimal: null,
     imageWaits: []       // one promise per picture of the tab: settled when it has loaded or failed
   };
@@ -88,6 +90,14 @@
     return (state.theme === "dark" ? state.meta.model_colours_dark : state.meta.model_colours)[key];
   }
   function shortLabel(key) { return state.meta.model_short[key]; }
+  // The numbers of one model for one animal (owner = the reference or a result row). The maximum
+  // estimate travels as owner.max_estimate; its central leap has the same fields as the others.
+  // null when the animal has no estimate.
+  function modelOf(owner, key) {
+    if (key !== MAX) { return owner.models[key]; }
+    var est = owner.max_estimate;
+    return (est && est.status === "ok") ? est.central : null;
+  }
   function currentC() { return parseFloat($("crouch").value).toFixed(2); }
   function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
   function checkRadio(name, value) {
@@ -269,6 +279,13 @@
     // Excel files are offered only when the Python side says it can read them
     $("file").setAttribute("accept", lim.xlsx ? ".csv,.txt,.xlsx,text/csv" : ".csv,.txt,text/csv");
     $("file-what").textContent = lim.xlsx ? "Choose a CSV or Excel (.xlsx) file" : "Choose a CSV file";
+    // the kinds of animal the Python side knows a muscle fraction rule for
+    var groups = $("m-group");
+    if (groups.options.length === 1) {
+      lim.taxon_groups.forEach(function (g) { if (g !== "other") { groups.appendChild(el("option", { text: g, attrs: { value: g } })); } });
+      $("group-list").textContent = lim.taxon_groups.join(", ");
+      $("m-f").setAttribute("title", "Between " + lim.muscle_fraction_range[0] + " and " + lim.muscle_fraction_range[1]);
+    }
   }
 
   function userRow() {
@@ -282,7 +299,7 @@
     var ref = state.reference, mine = userRow();
     var tiles = $("tiles");
     clear(tiles);
-    MODEL_ORDER.forEach(function (key) {
+    EARLIER.forEach(function (key) {
       var m = ref.models[key];
       var big = el("p", { cls: "big", text: fmt(m.max_range_m, 2) }, []);
       big.appendChild(el("small", { text: "m leap" }));
@@ -304,6 +321,7 @@
       } else {
         tile.appendChild(el("p", { cls: "flag", text: "Assumption: a published peak force is used as the mean force." }));
       }
+      if (ref.verdicts && ref.verdicts[key]) { tile.appendChild(el("p", { cls: "verdict", text: ref.verdicts[key] })); }
       if (mine) {
         tile.appendChild(el("p", { cls: "yours", text: mine.name + ": " + fmt(mine.models[key].max_range_m, 2) + " m" }));
       }
@@ -312,9 +330,51 @@
     });
   }
 
+  // The headline: the estimated maximum leap of the lemur, and of the chosen animal of the table.
+  // Every number and sentence is written by Python (leapsim.maxleap); this only places them.
+  function maxCard(who, est) {
+    var card = el("div", { cls: "max-card" }, [el("p", { cls: "who", text: who })]);
+    card.style.borderLeftColor = colour(MAX);
+    if (est.status === "ok") {
+      var big = el("p", { cls: "big", text: "about " + fmt(est.range_m.central, 1) });
+      big.appendChild(el("small", { text: "m, standing leap" }));
+      card.appendChild(big);
+      card.appendChild(el("p", { cls: "range", text: "range " + fmt(est.range_m.low, 1) + " to " + fmt(est.range_m.high, 1) +
+        " m  (low " + fmt(est.range_m.low, 2) + ", central " + fmt(est.range_m.central, 2) + ", high " + fmt(est.range_m.high, 2) + ")" }));
+      card.appendChild(el("p", { cls: "detail", text: "Straight up: about " + fmt(est.rise_m.central, 1) + " m (" +
+        fmt(est.rise_m.low, 2) + " to " + fmt(est.rise_m.high, 2) + " m). Central inputs: muscle fraction " + est.central.f +
+        " of body mass, muscle work " + est.central.w + " J per kg, take-off " + fmt(est.central.takeoff_speed_ms, 2) +
+        " m/s at " + fmt(est.central.best_angle_deg, 1) + "°." }));
+    } else {
+      card.appendChild(el("p", { cls: "none", text: "No estimate" }));
+    }
+    var flags = el("ul");
+    est.flags.forEach(function (f) { flags.appendChild(el("li", { text: f })); });
+    card.appendChild(flags);
+    return card;
+  }
+  function renderHeadline() {
+    var ref = state.reference, info = state.meta.maxleap, mine = userRow(), a = ref.animal;
+    $("headline-explain").textContent = info.explanation + " " + info.elastic;
+    var cards = $("max-cards");
+    clear(cards);
+    cards.appendChild(maxCard("The lemur: one measured " + a.common_name + ", " + a.name + " (" + a.mass_kg +
+      " kg, leg " + fmt(a.L_m * 1000, 0) + " mm)", ref.max_estimate));
+    if (mine) { cards.appendChild(maxCard("Your animal: " + clip(mine.name, 60) + " (" + mine.mass_kg + " kg, leg " +
+      fmt(mine.L_m * 1000, 0) + " mm)", mine.max_estimate)); }
+    $("max-validation").textContent = info.validation_line;
+    var list = $("max-checks");
+    clear(list);
+    info.validation.forEach(function (v) { list.appendChild(el("li", { text: v.sentence })); });
+    list.appendChild(el("li", { text: info.rule }));
+    list.appendChild(el("li", { text: "Full account: " + info.report + ". Published inputs with their quotes and links: " +
+      info.file + " (" + info.n_published_rows + " rows)." }));
+  }
+
   function renderReference(ref, notes) {
     var a = ref.animal;
     var mine = userRow();
+    renderHeadline();
     $("sim-sub").textContent = "The lemur is one measured " + a.common_name + " (" + a.name + ", leg " +
       fmt(a.L_m * 1000, 0) + " mm, " + a.mass_kg + " kg)" +
       (mine ? ". Your animal, " + clip(mine.name, 40) + ", has the plain brown coat." : ". Add your own animal below to see it leap beside the lemur.");
@@ -333,11 +393,11 @@
       "The animal with the ringed tail is ONE measured " + a.common_name + " (" + a.name + "), not an average lemur.",
       "Each leap has two parts. Push-off: the toe stays planted while the hip moves along a straight line. Flight: a drag-free arc. " +
         "The tag at the top left of the picture always says how much the part on screen is slowed. Close-up: push-off " +
-        fmt(tc.pushoff_slowdown, 1) + " times, flight " + fmt(tc.flight_slowdown, 0) + " times. All three models: " +
+        fmt(tc.pushoff_slowdown, 1) + " times, flight " + fmt(tc.flight_slowdown, 0) + " times. All models: " +
         fmt(tl.pushoff_slowdown, 1) + " times until the last animal has taken off, then real time. The player speed slows everything further.",
       "Distances are measured at the hip: from where the hip is at take-off to where it is at landing. The feet and hands touch down ahead of that mark.",
-      "Close-up shows the force-limited leap: a push of " + fmt(ref.force.k, 0) + " body weights, a force seen in published lab jumps.",
-      "All three models adds Model A and Model B, which push with the project's bushbaby calibration (" + fmt(ref.models.A.k, 1) +
+      "Close-up shows the estimated maximum leap (the central value). The faint band on the ground runs from the low to the high estimate of the landing point. It is an estimate, not a measurement.",
+      "All models adds the earlier hypotheses: the force-limited leap (a push of " + fmt(ref.force.k, 0) + " body weights, a force seen in ordinary lab jumps, not a maximum) and Models A and B, which push with the project's bushbaby calibration (" + fmt(ref.models.A.k, 1) +
         " body weights for Model A). That force is not believable, so those leaps are too long.",
       "The model is only the hip path, the planted toe, the three leg lengths and the distances. The body shape, arms, head, tail and the settle after landing are illustration.",
       "The bar under the ground marks published lab jumps (" + pub.refers_to.replace("FLAG: ", "") + "; " + pub.min_m + " to " + pub.max_m + " m): task distances in a lab setup, not maximum leaps."
@@ -538,29 +598,35 @@
       });
       return list;
     }
+    // an animal's main leap: its maximum estimate, or the force-limited leap when it has no estimate
+    // (Python decides: actor.main)
+    function main(who) { return state.actors.filter(function (P) { return P.a.who === who && P.a.main; }); }
+    function what(list) {
+      return list[0].a.model === MAX ? "estimated maximum leap" : "force-limited leap (no maximum estimate for this animal)";
+    }
     var refName = state.reference.animal.common_name + " " + state.reference.animal.name;
     if (view === "versus" && hasUser()) {
       // one lane each, stacked, on one scale, one zero and one clock: neither animal hides the other
-      var yours = pick("user", ["force_limited"]), lemur = pick("reference", ["force_limited"]);
-      out.push({ kind: "versus", actors: yours, hasRef: false, titleShort: "Your animal: force-limited leap",
-        title: "Your animal (" + clip(yours[0].a.name, 40) + "): force-limited leap" });
+      var yours = main("user"), lemur = main("reference");
+      out.push({ kind: "versus", actors: yours, hasRef: false, titleShort: "Your animal: " + what(yours),
+        title: "Your animal (" + clip(yours[0].a.name, 40) + "): " + what(yours) });
       out.push({ kind: "versus", actors: lemur, hasRef: true, titleShort: "Reference lemur: same scale, same clock",
-        title: "Reference lemur (" + refName + "): force-limited leap, same scale and same clock" });
+        title: "Reference lemur (" + refName + "): " + what(lemur) + ", same scale and same clock" });
     } else if (view === "models") {
       var shown = DRAW_ORDER.filter(function (k) { return state.visible[k]; });
-      out.push({ kind: "models", actors: pick("reference", shown), hasRef: true, titleShort: "Reference lemur: three models",
-        title: "Reference lemur (" + refName + "): one animal, three models" });
+      out.push({ kind: "models", actors: pick("reference", shown), hasRef: true, titleShort: "Reference lemur: all models",
+        title: "Reference lemur (" + refName + "): the maximum estimate and the earlier hypotheses" });
       if (hasUser()) {
         var mine = pick("user", shown);
         out.push({ kind: "models", actors: mine, hasRef: false, titleShort: "Your animal, same scale", title: "Your animal (" + clip(mine[0].a.name, 40) + "), same scale" });
       }
     } else {
       var who = (state.focus === "user" && hasUser()) ? "user" : "reference";
-      var one = pick(who, ["force_limited"]);
+      var one = main(who);
       out.push({ kind: "closeup", actors: one, hasRef: who === "reference",
         titleShort: who === "reference" ? "Close-up: the reference lemur" : "Close-up: your animal",
-        title: who === "reference" ? "Close-up: force-limited leap of the reference lemur (" + refName + ")"
-          : "Close-up: force-limited leap of " + clip(one[0].a.name, 40) });
+        title: who === "reference" ? "Close-up: " + what(one) + " of the reference lemur (" + refName + ")"
+          : "Close-up: " + what(one) + " of " + clip(one[0].a.name, 40) });
     }
     out.forEach(function (l) {
       var x0 = Infinity, x1 = -Infinity, y1 = 0, Lmax = 0;
@@ -569,6 +635,8 @@
         Lmax = Math.max(Lmax, P.a.L_m);
       });
       var pad = (l.kind === "closeup" ? 0.25 : 0.5) * Lmax;
+      // the low-high band of the maximum estimate must fit on the ground of the lane
+      l.actors.forEach(function (P) { if (P.a.band) { x1 = Math.max(x1, P.a.band.high_m); } });
       l.x0 = x0 - pad; l.x1 = x1 + pad; l.y1 = y1;
       l.head = l.actors.length > 1 ? 21 * l.actors.length + 14 : 12;     // pixels kept free above the animals for name tags
     });
@@ -632,7 +700,7 @@
     ls.forEach(function (l) {
       l.actors.forEach(function (P) {
         var who = P.a.who === "user" ? clip(P.a.name, 30) : "Reference lemur";
-        if (P.a.model !== "force_limited" || done.indexOf(who) >= 0) { return; }
+        if (!P.a.main || done.indexOf(who) >= 0) { return; }
         // the short form says "(same reason)": only after an animal whose full notes gave the reason
         var notes = (reasonGiven ? P.a.notes_short : P.a.notes) || [];
         if (!notes.length) { return; }
@@ -796,6 +864,41 @@
         }
         ctx.fillStyle = css.ink; ctx.textAlign = "left";
         ctx.fillText(note, clamp(bx0, PAD, Math.max(PAD, W - noteW - PAD)), by + 20);
+      }
+
+      // the maximum estimate's range: a faint band on the ground from the low to the high landing
+      // point (both numbers from Python), with a tick and a label at each end
+      lane.actors.forEach(function (P) {
+        var band = P.a.band;
+        if (!band) { return; }
+        var b0 = clamp(X(band.low_m), 0, W), b1 = clamp(X(band.high_m), 0, W), col = colour(P.a.model);
+        ctx.fillStyle = col; ctx.globalAlpha = 0.28;
+        ctx.fillRect(b0, gy - 7, b1 - b0, 14);
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(b0, gy - 12, 2, 19); ctx.fillRect(b1 - 2, gy - 12, 2, 19);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = css.ink; ctx.font = "600 11px system-ui, sans-serif";
+        ctx.textAlign = "left"; ctx.fillText("low " + band.low_m.toFixed(2) + " m", b0 + 5, gy - 14);
+        ctx.textAlign = "right"; ctx.fillText("high " + band.high_m.toFixed(2) + " m", b1 - 5, gy - 14);
+        ctx.textAlign = "left";
+      });
+
+      // a leap shown as a landing mark only (the force-limited leap beside a maximum estimate):
+      // an open triangle on the ground with its distance, both from Python
+      if (lane.kind === "models") {
+        lane.actors.forEach(function (P) {
+          (P.a.marks || []).forEach(function (mark) {
+            if (!state.visible[mark.model]) { return; }
+            var mx = X(mark.range_m), col = colour(mark.model);
+            ctx.strokeStyle = col; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(mx - 6, gy - 11); ctx.lineTo(mx + 6, gy - 11); ctx.lineTo(mx, gy - 1); ctx.closePath(); ctx.stroke();
+            // its words go under the lane title, with the same open triangle, clear of every tag
+            var ty = lane.top + 38;
+            ctx.beginPath(); ctx.moveTo(PAD, ty - 9); ctx.lineTo(PAD + 10, ty - 9); ctx.lineTo(PAD + 5, ty); ctx.closePath(); ctx.stroke();
+            ctx.fillStyle = css.ink; ctx.font = "12px system-ui, sans-serif"; ctx.textAlign = "left";
+            ctx.fillText(mark.label + ": lands at " + mark.range_m.toFixed(2) + " m (open mark on the ground, no animal drawn)", PAD + 16, ty);
+          });
+        });
       }
 
       // the hip path so far (the model point), then the animals
@@ -990,9 +1093,26 @@
     ["d_m", "push distance d", "m", function (r) { return r.d_m; }, 3, "How far the hip moves while the foot pushes: L × (1 − c)."]
   ];
 
+  // columns of the maximum estimate: [id, heading, unit, value(estimate), digits, help]
+  var MAX_COLS = [
+    ["central", "max leap", "m", function (e) { return e.range_m.central; }, 2, "Estimated maximum standing leap, central value: an energy budget from published muscle data. An estimate, not a measurement."],
+    ["low", "low", "m", function (e) { return e.range_m.low; }, 2, "Low estimate: the lowest published muscle fraction with the lowest published muscle work."],
+    ["high", "high", "m", function (e) { return e.range_m.high; }, 2, "High estimate: the highest published muscle fraction with the highest published muscle work."],
+    ["rise", "straight up", "m", function (e) { return e.rise_m.central; }, 2, "Central estimate of the rise if the same energy went straight up."]
+  ];
+  function maxValue(r, c) {
+    var e = r.max_estimate;
+    return (e && e.status === "ok") ? c[3](e) : null;
+  }
+
   function sortValue(r, col) {
     for (var i = 0; i < BASE_COLS.length; i++) { if (BASE_COLS[i][0] === col) { return BASE_COLS[i][3](r); } }
     var parts = col.split(":");
+    if (parts[0] === MAX) {
+      for (var j = 0; j < MAX_COLS.length; j++) {
+        if (MAX_COLS[j][0] === parts[1]) { var v = maxValue(r, MAX_COLS[j]); return v === null ? -1 : v; }
+      }
+    }
     return r.models[parts[0]][parts[1]];
   }
 
@@ -1014,14 +1134,17 @@
     if (!res || !state.meta) { section.hidden = true; return; }
     section.hidden = false;
     $("results-sub").textContent = plural(res.n_rows, "animal") + " at c = " + fmt(res.c, 2) +
-      " (assumption). Models A and B use " + fmt(res.k_anchor, 1) + " body weights from the bushbaby calibration; force-limited uses " +
+      " (assumption). First the estimated maximum leap with its low and high value; then the earlier hypotheses: Models A and B use " + fmt(res.k_anchor, 1) + " body weights from the bushbaby calibration; force-limited uses " +
       fmt(res.k_force_limit, 1) + ". Press Play on a row to watch that animal beside the lemur. Click a column heading to sort; the table scrolls sideways.";
 
     var table = $("table");
     clear(table);
     var top = el("tr");
     top.appendChild(el("td", { attrs: { colspan: BASE_COLS.length + 1 } }));
-    MODEL_ORDER.forEach(function (key) {
+    var maxHead = el("th", { cls: "group", attrs: { colspan: MAX_COLS.length, scope: "colgroup" }, text: state.meta.model_labels[MAX] });
+    maxHead.style.borderTopColor = colour(MAX);
+    top.appendChild(maxHead);
+    EARLIER.forEach(function (key) {
       var th = el("th", { cls: "group", attrs: { colspan: MODEL_COLS.length, scope: "colgroup" }, text: state.meta.model_labels[key] });
       th.style.borderTopColor = colour(key);
       top.appendChild(th);
@@ -1030,7 +1153,8 @@
     var head = el("tr");
     head.appendChild(el("th", { attrs: { scope: "col" } }, [el("span", { cls: "visually-hidden", text: "watch" })]));
     BASE_COLS.forEach(function (c) { head.appendChild(sortHeader(c[0], c[1], c[2], c[5], c[0] === "name" ? "left" : "")); });
-    MODEL_ORDER.forEach(function (key) {
+    MAX_COLS.forEach(function (c, j) { head.appendChild(sortHeader(MAX + ":" + c[0], c[1], c[2], c[5], j === 0 ? "group-start" : "")); });
+    EARLIER.forEach(function (key) {
       MODEL_COLS.forEach(function (c, j) {
         head.appendChild(sortHeader(key + ":" + c[0], c[1], c[2], c[4], j === 0 ? "group-start" : ""));
       });
@@ -1040,7 +1164,7 @@
 
     var help = $("col-help");
     clear(help);
-    BASE_COLS.concat(MODEL_COLS.map(function (c) { return [c[0], c[1], c[2], null, null, c[4]]; })).forEach(function (c) {
+    BASE_COLS.concat(MAX_COLS).concat(MODEL_COLS.map(function (c) { return [c[0], c[1], c[2], null, null, c[4]]; })).forEach(function (c) {
       help.appendChild(el("dt", { text: c[1] + (c[2] ? " (" + c[2] + ")" : "") }));
       help.appendChild(el("dd", { text: c[5] }));
     });
@@ -1059,6 +1183,7 @@
     lines.push({ isRef: true, r: {
       row: "", name: "Reference: " + ref.animal.name, mass_kg: ref.animal.mass_kg, L_m: ref.animal.L_m,
       rel_leg_length: ref.animal.rel_leg_length, d_m: ref.models.A.d_m, models: ref.models, warnings: [],
+      max_estimate: ref.max_estimate,
       segments_assumed: false, drawable: false
     } });
     lines.forEach(function (line) {
@@ -1083,12 +1208,18 @@
       tr.appendChild(el("td", { cls: "num", text: fmt(r.L_m * 1000, 1) }));
       tr.appendChild(el("td", { cls: "num", text: fmt(r.rel_leg_length, 3) }));
       tr.appendChild(el("td", { cls: "num", text: fmt(r.d_m, 3) }));
-      MODEL_ORDER.forEach(function (key) {
+      MAX_COLS.forEach(function (c, j) {
+        tr.appendChild(el("td", { cls: "num" + (j === 0 ? " group-start" : ""), text: fmt(maxValue(r, c), c[4]) }));
+      });
+      EARLIER.forEach(function (key) {
         MODEL_COLS.forEach(function (c, j) {
           tr.appendChild(el("td", { cls: "num" + (j === 0 ? " group-start" : ""), text: fmt(r.models[key][c[0]], c[3]) }));
         });
       });
       var flags = [];
+      if (r.max_estimate.status !== "ok") { flags.push("no maximum estimate"); }
+      else if (r.max_estimate.borrowed) { flags.push("muscle fraction borrowed"); }
+      else if (r.max_estimate.f.kind === "user") { flags.push("muscle fraction from your table"); }
       if (r.segments_assumed) { flags.push("segments assumed"); }
       ["A", "B"].forEach(function (key) {
         if (r.models[key].k_le_12 === false) { flags.push("Model " + key + " force not believable"); }
@@ -1113,14 +1244,16 @@
     var canvas = $("bars"), ctx = canvas.getContext("2d"), css = state.css;
     var width = Math.max(320, canvas.parentNode.clientWidth);
     var ref = res.reference;
-    var groups = [{ name: "Reference: " + ref.animal.name, models: ref.models, isRef: true }];
-    res.rows.slice(0, MAX_BAR_GROUPS).forEach(function (r) { groups.push({ name: r.name, models: r.models, isRef: false }); });
+    var groups = [{ name: "Reference: " + ref.animal.name, models: ref.models, max_estimate: ref.max_estimate, isRef: true }];
+    res.rows.slice(0, MAX_BAR_GROUPS).forEach(function (r) {
+      groups.push({ name: r.name, models: r.models, max_estimate: r.max_estimate, isRef: false });
+    });
     $("bars-hint").textContent = "Horizontal leap distance in metres, one bar per model (top to bottom: " +
-      MODEL_ORDER.map(shortLabel).join(", ") + "). The shaded band on the reference row is the published lab range (" +
+      MODEL_ORDER.map(shortLabel).join(", ") + "). The thin line on the maximum estimate runs from its low to its high value. The shaded band on the reference row is the published lab range (" +
       ref.published_range.min_m + " to " + ref.published_range.max_m + " m, running jumps, not maxima)." +
       (res.rows.length > MAX_BAR_GROUPS ? " Showing the first " + MAX_BAR_GROUPS + " of " + res.rows.length + " animals; the table has all of them." : "");
 
-    var labelW = Math.min(210, Math.max(120, width * 0.22)), right = 86, topPad = 34, barH = 11, gap = 3, groupGap = 16;
+    var labelW = Math.min(210, Math.max(120, width * 0.22)), right = 170, topPad = 34, barH = 11, gap = 3, groupGap = 16;
     var groupH = MODEL_ORDER.length * (barH + gap) - gap + groupGap;
     var height = topPad + groups.length * groupH + 34;
     var dpr = window.devicePixelRatio || 1;
@@ -1142,7 +1275,10 @@
     });
 
     var top = 0;
-    groups.forEach(function (g) { MODEL_ORDER.forEach(function (k) { top = Math.max(top, g.models[k].max_range_m); }); });
+    groups.forEach(function (g) {
+      MODEL_ORDER.forEach(function (k) { var m = modelOf(g, k); if (m) { top = Math.max(top, m.max_range_m); } });
+      if (modelOf(g, MAX)) { top = Math.max(top, g.max_estimate.range_m.high); }
+    });
     top = Math.max(top, ref.published_range.max_m);
     var plotW = width - labelW - right, scale = plotW / top;
     var step = niceStep(scale), digits = step < 0.1 ? 2 : (step < 1 ? 1 : 0);
@@ -1168,11 +1304,22 @@
       while (label.length > 4 && ctx.measureText(label).width > labelW - 14) { label = clip(label, label.length - 1); }
       ctx.fillText(label, labelW - 10, y0 + (groupH - groupGap) / 2 + 4);
       MODEL_ORDER.forEach(function (key, mi) {
-        var v = g.models[key].max_range_m, y = y0 + mi * (barH + gap);
+        var m = modelOf(g, key), y = y0 + mi * (barH + gap);
+        ctx.textAlign = "left"; ctx.font = "11.5px ui-monospace, Menlo, monospace";
+        if (!m) { ctx.fillStyle = css.muted; ctx.fillText("no estimate", labelW + 6, y + barH - 1); return; }
+        var v = m.max_range_m, end = v;
         ctx.fillStyle = colour(key);
         ctx.fillRect(labelW, y, Math.max(1, v * scale), barH);
-        ctx.fillStyle = css.ink; ctx.textAlign = "left"; ctx.font = "11.5px ui-monospace, Menlo, monospace";
-        ctx.fillText(v.toFixed(2) + " m", labelW + v * scale + 6, y + barH - 1);
+        if (key === MAX) {             // low to high estimate: a thin line with end ticks
+          var lo = g.max_estimate.range_m.low, hi = g.max_estimate.range_m.high;
+          ctx.fillStyle = css.ink;
+          ctx.fillRect(labelW + lo * scale, y + barH / 2 - 1, (hi - lo) * scale, 2);
+          ctx.fillRect(labelW + lo * scale, y + 1, 2, barH - 2); ctx.fillRect(labelW + hi * scale - 2, y + 1, 2, barH - 2);
+          end = hi;
+        }
+        ctx.fillStyle = css.ink;
+        ctx.fillText(v.toFixed(2) + " m" + (key === MAX ? " (" + g.max_estimate.range_m.low.toFixed(2) + " to " + g.max_estimate.range_m.high.toFixed(2) + ")" : ""),
+          labelW + end * scale + 6, y + barH - 1);
       });
     });
     ctx.strokeStyle = css.strong; ctx.lineWidth = 1.5;
@@ -1211,7 +1358,8 @@
 
   function manualRow() {
     var row = {};
-    [["m-name", "name"], ["m-mass", "mass_kg"], ["m-l1", "L1_mm"], ["m-l2", "L2_mm"], ["m-l3", "L3_mm"], ["m-total", "leg_length_mm"]]
+    [["m-name", "name"], ["m-mass", "mass_kg"], ["m-l1", "L1_mm"], ["m-l2", "L2_mm"], ["m-l3", "L3_mm"], ["m-total", "leg_length_mm"],
+      ["m-f", "muscle_fraction"], ["m-group", "taxon_group"]]
       .forEach(function (pair) {
         var v = $(pair[0]).value.trim();
         if (v !== "") { row[pair[1]] = v; }
@@ -1291,7 +1439,7 @@
       analyse(!reduceMotion.matches).then(function (ok) {
         if (ok) {
           state.manualRows = rows;
-          ["m-name", "m-mass", "m-l1", "m-l2", "m-l3", "m-total"].forEach(function (id) { $(id).value = ""; });
+          ["m-name", "m-mass", "m-l1", "m-l2", "m-l3", "m-total", "m-f", "m-group"].forEach(function (id) { $(id).value = ""; });
         } else {
           state.source = before;
           state.framesRow = beforeRow;
@@ -1306,7 +1454,11 @@
 
     $("download").addEventListener("click", function () {
       if (!state.result) { return; }
-      saveBlob(new Blob([state.result.results_csv], { type: "text/csv" }), "leap_results.csv");
+      // the table with the maximum-estimate columns (Python writes both forms)
+      // (Python writes both halves; here they are only pasted side by side, line for line)
+      var left = state.result.results_csv.split("\n"), right = state.result.max_columns_csv.split("\n");
+      var text = left.map(function (line, i) { return line === "" ? "" : line + "," + right[i]; }).join("\n");
+      saveBlob(new Blob([text], { type: "text/csv" }), "leap_results.csv");
     });
 
     var resizeTimer = null;
@@ -1374,7 +1526,7 @@
       state.inputsC = c;
       state.shownAnimal = null;
       if (!currentAnimal()) { state.banimal = r.data.animals.length ? r.data.animals[0].id : null; }
-      if (r.data.models.indexOf(state.bmodel) < 0) { state.bmodel = r.data.models[0]; }
+      if (r.data.chain_models.indexOf(state.bmodel) < 0) { state.bmodel = r.data.chain_models[0]; }
       checkRadio("bmodel", state.bmodel);
       $("bones-status").textContent = "";
       buildAnimalPick();
@@ -1429,7 +1581,7 @@
     who.appendChild(name);
     var facts = ["Animal " + a.id, a.specimen ? "specimen " + a.specimen : null, "ONE individual", "in this project: " + a.role];
     who.appendChild(el("p", { cls: "who-facts", text: facts.filter(Boolean).join(" · ") }));
-    if (a.is_anchor) { who.appendChild(el("p", { cls: "who-flag", text: "This is the calibration animal: the push-off force of both models is fitted on it." })); }
+    if (a.is_anchor) { who.appendChild(el("p", { cls: "who-flag", text: "This is the calibration animal: the push-off force of the earlier Models A and B is fitted on it. The maximum estimate (Model C) is not fitted to any jump." })); }
     if (a.is_reference) { who.appendChild(el("p", { cls: "who-flag", text: "This is the reference lemur that leaps on the Simulator tab." })); }
     $("bones-ai").textContent = a.ai_note;
 
@@ -1517,8 +1669,10 @@
 
   function renderChain(a) {
     var data = state.inputs, chain = a.models[state.bmodel], list = $("chain");
+    var isMax = state.bmodel === "C";
     $("chain-sub").textContent = chain.label + ", for the " + (a.common_name || a.species) + " " + a.id +
       ". Read the cards in order: each number is made from the ones before it." +
+      (isMax && chain.status !== "ok" ? " No estimate is made for this animal: the chain stops at the missing value." : "") +
       (chain.same_as_anchor ? " This is the calibration animal, so Model B gives the same numbers as Model A." : "");
     clear(list);
     chain.steps.forEach(function (s) {
@@ -1529,8 +1683,9 @@
         el("p", { cls: "step-source", text: "From: " + s.source })]);
       list.appendChild(item);
     });
-    $("chain-warning").textContent = data.inputs.warning;
-    [["use-measured", data.inputs.measured], ["use-assumed", data.inputs.assumed], ["use-unused", data.inputs.not_used]].forEach(function (pair) {
+    $("chain-warning").textContent = data.chain_notes[state.bmodel];
+    var uses = isMax ? data.max_inputs : data.inputs;
+    [["use-measured", uses.measured], ["use-assumed", uses.assumed], ["use-unused", uses.not_used]].forEach(function (pair) {
       var ul = $(pair[0]);
       clear(ul);
       pair[1].forEach(function (t) { ul.appendChild(el("li", { text: t })); });
@@ -1679,7 +1834,7 @@
   // ?t=0..1 (position in the clip) &autoplay=0 &demo=template|invalid &view=closeup|models|versus
   // &theme=light|dark &row=N (which row of the demo table to draw). They make a moment of the page
   // reproducible, for screenshots. For the second tab: ?tab=bones (or #bones) &animal=LCAT_6848
-  // &model=A|B &zoom=skeleton|leg (the enlarged picture, open).
+  // &model=C|A|B &zoom=skeleton|leg (the enlarged picture, open).
   function start() {
     var theme = params.get("theme");
     if (THEMES.indexOf(theme) < 0) {
@@ -1692,7 +1847,7 @@
 
     var tab = params.get("tab"), model = params.get("model"), zoom = params.get("zoom");
     if (TABS.indexOf(tab) < 0) { tab = window.location.hash === "#bones" ? "bones" : "sim"; }
-    if (model === "A" || model === "B") { state.bmodel = model; checkRadio("bmodel", model); }
+    if (model === "A" || model === "B" || model === "C") { state.bmodel = model; checkRadio("bmodel", model); }
     state.banimal = params.get("animal");
     var bonesReady = tab !== "bones" ? Promise.resolve(true) : setTab("bones", false).then(function (ok) {
       if (ok && zoom) { zoomByKind(zoom); }

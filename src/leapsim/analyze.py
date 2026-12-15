@@ -6,6 +6,10 @@ Input table, one animal per row. Headers are case-insensitive and trimmed:
   L1_mm, L2_mm, L3_mm   hip-knee, knee-ankle, ankle-mt4 in mm (each 5-250)
   leg_length_mm   OR the total leg length in mm; it is then split into L1, L2, L3 using the
                   reference lemur's proportions and the row is flagged "segments assumed"
+  muscle_fraction optional: mass of the hind-limb muscles that power the leap / body mass
+                  (0.01-0.60), for the maximum estimate; empty = a published or borrowed value
+  taxon_group     optional: bushbaby, lemur, loris or other (empty = other); picks the published
+                  muscle fraction; without one the borrowed default is used and flagged
 
 All physics is in leapsim.takeoff and leapsim.flight (through experiments._solve). Models A
 and B use the bushbaby calibration re-done at the chosen c, exactly like the committed
@@ -24,7 +28,7 @@ import sys
 import warnings
 from pathlib import Path
 
-from leapsim import experiments, kinematics, measure, reference, takeoff
+from leapsim import experiments, kinematics, maxleap, measure, reference, takeoff
 
 MAX_ROWS = 200
 MAX_SHEET_ROWS = 5 * MAX_ROWS    # physical rows of an .xlsx sheet that are looked at (blank ones included)
@@ -40,7 +44,8 @@ SEGMENT_RANGE_MM = measure.RANGE_MM      # (5.0, 250.0), the same rule as the me
 MASS_RANGE_KG = (0.01, 100.0)
 SEGMENT_COLUMNS = ("l1_mm", "l2_mm", "l3_mm")
 DISPLAY = {"name": "name", "mass_kg": "mass_kg", "l1_mm": "L1_mm", "l2_mm": "L2_mm", "l3_mm": "L3_mm",
-           "leg_length_mm": "leg_length_mm"}
+           "leg_length_mm": "leg_length_mm", "muscle_fraction": "muscle_fraction", "taxon_group": "taxon_group"}
+OPTIONAL_COLUMNS = ("muscle_fraction", "taxon_group")    # for the maximum estimate (leapsim.maxleap); may be absent or empty
 INPUT_COLUMNS = tuple(DISPLAY.values())
 MODEL_KEYS = reference.MODEL_KEYS        # ("A", "B", "force_limited")
 CSV_PREFIX = {"A": "A", "B": "B", reference.FORCE_LIMITED: "FL"}
@@ -50,6 +55,8 @@ RESULT_COLUMNS = (
      "rel_leg_length", "c", "d_m"]
     + [f"{CSV_PREFIX[m]}_{col}" for m in MODEL_KEYS for col in CSV_MODEL_COLUMNS]
 )
+MAX_COLUMNS = ["MAX_status", "MAX_taxon_group", "MAX_muscle_fraction_source", "MAX_range_low_m", "MAX_range_central_m",
+               "MAX_range_high_m", "MAX_rise_low_m", "MAX_rise_central_m", "MAX_rise_high_m", "MAX_flags"]
 RESULTS_CSV_NAME = "leap_results.csv"
 FORMULA_STARTS = ("=", "+", "-", "@")     # a spreadsheet would run a cell that starts with one of these
 VIDEO_NAME = "leap_comparison.gif"
@@ -347,10 +354,17 @@ def parse_rows(df):
         else:
             segs = [None] * 3
             problems.append(_problem(n, "leg_length_mm", "is empty"))
+        fraction, group = None, maxleap.DEFAULT_GROUP
+        if _cell(rec, "muscle_fraction"):
+            fraction = _checked(rec, "muscle_fraction", n, *maxleap.MUSCLE_FRACTION_RANGE, "of body mass", problems, comma)
+        try:
+            group = maxleap.group_of(_cell(rec, "taxon_group"))
+        except ValueError as exc:
+            problems.append(_problem(n, "taxon_group", str(exc)))
         if len(problems) == before:
             L1, L2, L3 = (s / 1000.0 for s in segs)
             rows.append(dict(row=n, name=name, mass_kg=mass, L1_m=L1, L2_m=L2, L3_m=L3, L_m=L1 + L2 + L3,
-                             segments_assumed=assumed))
+                             segments_assumed=assumed, muscle_fraction=fraction, taxon_group=group))
     if problems:
         raise ValidationError(problems)
     ignored = [str(col).strip() for col, k in zip(df.columns, keys) if k not in DISPLAY]
@@ -364,10 +378,11 @@ def template_csv(table=None):
     committed results at c = 0.40.
     """
     table = measure.load_segment_table() if table is None else table
-    lines = ["name,mass_kg,L1_mm,L2_mm,L3_mm"]
+    lines = ["name,mass_kg,L1_mm,L2_mm,L3_mm,taxon_group"]
     for r in measure.ok_segment_rows(table).to_dict("records"):
         cells = [f"{r['taxon']}_{r['dlc_id']}", repr(float(r["mass_kg"]))]
         cells += [repr(float(r[col]) * 1000.0) for col in ("L1_m", "L2_m", "L3_m")]
+        cells.append(maxleap.TAXON_GROUP.get(r["taxon"], maxleap.DEFAULT_GROUP))
         lines.append(",".join(cells))
     return "\n".join(lines) + "\n"
 
@@ -376,8 +391,11 @@ def honesty_notes(c=takeoff.C_CROUCH):
     """Plain-language limits to show beside any result. Numbers come from the model, not typed."""
     k_anchor, _ = reference.anchor(c)
     return [
-        "The model uses leg length and body mass only: no muscle, no tendon spring, no arm swing, no tail, "
-        "no air drag, level landing.",
+        "The maximum estimate (Model C) is an energy budget: body mass x a published muscle fraction x a published "
+        "muscle work. " + maxleap.ESTIMATE_NOTE + " No muscle was measured in this project; where no value is "
+        "published for a species the fraction is BORROWED from other species and flagged.",
+        "The earlier models (A, B, force-limited) use leg length and body mass only: no muscle, no tendon spring, "
+        "no arm swing, no tail, no air drag, level landing.",
         f"c = {c:.2f} is an ASSUMPTION (crouched hip-to-toe distance as a fraction of leg length).",
         f"Models A and B rest on a bushbaby calibration of {k_anchor:.1f} body weights of MEAN force, which is "
         f"not believable: it is far above the top of the published PEAK range ({experiments.K_PEAK_LIMIT:g} "
@@ -399,7 +417,9 @@ def analyze_table(df, c=takeoff.C_CROUCH):
     df: DataFrame with the input columns (see the module text). c: crouch fraction, ASSUMPTION.
     Returns a JSON-able dict:
       c, k_anchor, m_anchor_kg, k_force_limit, n_rows, ignored_columns, notes (list of text),
-      rows: [ {row, name, mass_kg, L1_m, L2_m, L3_m, L_m, segments_assumed, rel_leg_length,
+      rows: [ {row, name, mass_kg, L1_m, L2_m, L3_m, L_m, segments_assumed, muscle_fraction, taxon_group,
+               max_estimate (maxleap.estimate: status, central, low, high, range_m, rise_m, flags),
+               rel_leg_length,
                d_m, models: {"A" | "B" | "force_limited": {k, best_angle_deg, best_angle_rad,
                takeoff_speed_ms, max_range_m, max_vertical_rise_m, vertical_takeoff_speed_ms,
                d_m, pushoff_time_s, flight_time_s, apex_rise_m, k_le_12, label}},
@@ -415,10 +435,14 @@ def analyze_table(df, c=takeoff.C_CROUCH):
         raise ValidationError([_problem(None, "c", f"the crouch fraction must be between 0 and 1, got {c:g}")])
     rows, ignored = parse_rows(df)
     k_anchor, m_anchor = reference.anchor(c)
+    published = maxleap.load_published()
     out_rows = []
     for r in rows:
         models = reference.solve_models(r["L1_m"], r["L2_m"], r["L3_m"], r["mass_kg"], c)
-        warnings = []
+        estimate = maxleap.slim(maxleap.estimate(r["L1_m"], r["L2_m"], r["L3_m"], r["mass_kg"], c, r["taxon_group"],
+                                                 r["muscle_fraction"], published))
+        # why there is no estimate, when there is none; the flags of an estimate travel with it
+        warnings = [estimate["reason"]] if estimate["status"] != "ok" else []
         for key in MODEL_KEYS:
             models[key]["k_le_12"] = bool(models[key]["k"] <= experiments.K_PEAK_LIMIT)
         over = [key for key in ("A", "B") if not models[key]["k_le_12"]]
@@ -434,7 +458,7 @@ def analyze_table(df, c=takeoff.C_CROUCH):
         drawable = True
         out_rows.append(dict(
             r, rel_leg_length=r["L_m"] / r["mass_kg"] ** (1.0 / 3.0), d_m=models["A"]["d_m"], models=models,
-            drawable=drawable, warnings=warnings))
+            max_estimate=estimate, drawable=drawable, warnings=warnings))
     return dict(
         c=c, k_anchor=k_anchor, m_anchor_kg=m_anchor, k_force_limit=reference.published_force_limit()["k"],
         n_rows=len(out_rows), ignored_columns=ignored, notes=honesty_notes(c), rows=out_rows,
@@ -460,8 +484,32 @@ def row_frames(row, c, times=None, ndigits=None, **kw):
     }
 
 
+def _max_cells(estimate):
+    cells = dict(MAX_status=estimate["status"], MAX_taxon_group=estimate["taxon_group"],
+                 MAX_muscle_fraction_source=estimate["f"]["kind"], MAX_flags=" | ".join(estimate["flags"]))
+    if estimate["status"] == "ok":
+        for level in maxleap.LEVELS:
+            cells[f"MAX_range_{level}_m"] = estimate["range_m"][level]
+            cells[f"MAX_rise_{level}_m"] = estimate["rise_m"][level]
+    return cells
+
+
 def results_frame(result):
     """Flat results table (RESULT_COLUMNS): one line per user row, then the reference lemur.
+
+    A name that starts with = + - or @ gets a leading single quote here (and so in the results
+    CSV), so that a spreadsheet does not run it as a formula. analyze_table keeps the name as given."""
+    return _results_frame(result, False)
+
+
+def results_frame_max(result):
+    """results_frame plus the MAX_COLUMNS (the maximum estimate: status, low, central and high leap
+    and straight-up rise in m, and its flags), placed after the row's inputs."""
+    return _results_frame(result, True)
+
+
+def _results_frame(result, with_max):
+    """See results_frame.
 
     A name that starts with = + - or @ gets a leading single quote here (and so in the results
     CSV), so that a spreadsheet does not run it as a formula. analyze_table keeps the name as given."""
@@ -482,13 +530,28 @@ def results_frame(result):
         for key in MODEL_KEYS:
             for col in CSV_MODEL_COLUMNS:
                 line[f"{CSV_PREFIX[key]}_{col}"] = r["models"][key][col]
+        if with_max:
+            line.update(_max_cells(r["max_estimate"] if "max_estimate" in r else ref["max_estimate"]))
         lines.append(line)
-    return pd.DataFrame(lines, columns=RESULT_COLUMNS)
+    columns = RESULT_COLUMNS[:12] + MAX_COLUMNS + RESULT_COLUMNS[12:] if with_max else RESULT_COLUMNS
+    return pd.DataFrame(lines, columns=columns)
 
 
 def results_csv(result):
     """results_frame as CSV text (units in the column names: mm, m, kg, m/s, deg; k in body weights)."""
     return results_frame(result).to_csv(index=False, lineterminator="\n")
+
+
+def results_csv_max(result):
+    """results_frame_max as CSV text: the same table with the maximum-estimate columns."""
+    return results_frame_max(result).to_csv(index=False, lineterminator="\n")
+
+
+def max_columns_csv(result):
+    """Only the maximum-estimate columns (without the long flags), one line per line of results_csv,
+    in the same order. The page pastes the two side by side for its download; it is small."""
+    columns = [col for col in MAX_COLUMNS if col != "MAX_flags"]
+    return results_frame_max(result)[columns].to_csv(index=False, lineterminator="\n")
 
 
 def main(argv=None):
@@ -511,11 +574,12 @@ def main(argv=None):
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     csv_path = out_dir / RESULTS_CSV_NAME
-    csv_path.write_text(results_csv(result), encoding="utf-8")
+    csv_path.write_text(results_csv_max(result), encoding="utf-8")
     print(f"wrote {csv_path}")
     for r in result["rows"]:
         fl = r["models"][reference.FORCE_LIMITED]
-        print(f"  row {r['row']} {r['name']}: force-limited {fl['max_range_m']:.2f} m, "
+        print(f"  row {r['row']} {r['name']}: maximum estimate {r['max_estimate']['headline']}")
+        print(f"  row {r['row']} {r['name']}: earlier hypotheses: force-limited {fl['max_range_m']:.2f} m, "
               f"Model B {r['models']['B']['max_range_m']:.2f} m, Model A {r['models']['A']['max_range_m']:.2f} m")
     candidates = [r for r in result["rows"] if r["drawable"] and (args.row is None or r["row"] == args.row)]
     if not candidates:

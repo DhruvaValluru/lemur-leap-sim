@@ -31,15 +31,18 @@ Units: m, kg, s, rad (degrees where the name ends in _deg).
 import math
 import re
 
-from leapsim import experiments, flight, kinematics, measure, takeoff
+from leapsim import experiments, flight, kinematics, maxleap, measure, takeoff
 
 REFERENCE_TAXON = "LCAT"
 PUBLISHED_CSV = experiments.RESULTS_DIR / "published_leaps.csv"
 FORCE_PATTERN = r"do not exceed (\d+(?:\.\d+)?) times weight force"
 RANGE_PATTERN = r"^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$"
 FORCE_LIMITED = "force_limited"
-MODEL_KEYS = ("A", "B", FORCE_LIMITED)
+MODEL_KEYS = ("A", "B", FORCE_LIMITED)      # the earlier hypotheses (kept as documented failures)
+MAX_ESTIMATE = maxleap.KEY                  # "max_estimate": Model C, the headline (leapsim.maxleap)
+ALL_KEYS = MODEL_KEYS + (MAX_ESTIMATE,)
 MODEL_LABELS = {
+    MAX_ESTIMATE: maxleap.LABEL,
     "A": "Model A (same force for all, bushbaby calibration)",
     "B": "Model B (bushbaby force scaled by mass)",
     FORCE_LIMITED: "Force-limited (lab-jump force, not a maximum; ASSUMPTION)",
@@ -171,10 +174,38 @@ def solve_models(L1, L2, L3, mass_kg, c=takeoff.C_CROUCH, table=None):
     return out
 
 
+def verdicts(models, pub, estimate=None):
+    """One line per earlier hypothesis: why it does not answer "how far at most?". {key: text}."""
+    a, b, fl = models["A"], models["B"], models[FORCE_LIMITED]
+    limit = experiments.K_PEAK_LIMIT
+    out = {
+        "A": f"Failed: it needs a MEAN push of {a['k']:.1f} body weights, "
+             + (f"above the top of the published PEAK range ({limit:g}), so its {a['max_range_m']:.2f} m is "
+                "not believable." if a["k"] > limit else
+                f"taken from another species' record jump; its {a['max_range_m']:.2f} m was never checked.")
+             + " The force was fitted to one bushbaby jump and then given to every animal.",
+        "B": f"Failed: the same fitted bushbaby force, only scaled by body mass ({b['k']:.1f} body weights here, "
+             f"{b['max_range_m']:.2f} m). "
+             + ("Still above the published peak range." if b["k"] > limit else
+                "A fitted number scaled by a rule is still not a property of this animal.")
+             + " It has no input that says how much muscle the animal has.",
+        FORCE_LIMITED: f"Not a maximum: it uses a force seen in ordinary lab jumps and gives "
+                       f"{fl['max_range_m']:.2f} m"
+                       + (f", less than the {pub['max_m']:g} m the animals actually jumped in that lab."
+                          if fl["max_range_m"] < pub["max_m"] else ".")
+                       + " It says what a gentle push gives, not what the animal can do.",
+    }
+    if estimate is not None and estimate["status"] == "ok":
+        out[MAX_ESTIMATE] = ("The headline: an energy budget from published muscle data, with a low-high range. "
+                             "An estimate, not a measurement.")
+    return out
+
+
 def reference_leap(c=takeoff.C_CROUCH, table=None):
     """Everything the simulator shows about the reference lemur, as a JSON-able dict.
 
-    Keys: animal, c, models (A, B, force_limited), force (published_force_limit),
+    Keys: animal, c, models (A, B, force_limited), max_estimate (maxleap.estimate for this animal:
+    Model C, the headline), verdicts (one line per earlier hypothesis), force (published_force_limit),
     published_range (published_range_m), within_published_range (force-limited range inside
     the published lab range), assumptions (list of text).
     """
@@ -182,8 +213,12 @@ def reference_leap(c=takeoff.C_CROUCH, table=None):
     models = solve_models(animal["L1_m"], animal["L2_m"], animal["L3_m"], animal["mass_kg"], c, table)
     force, pub = published_force_limit(), published_range_m()
     rng = models[FORCE_LIMITED]["max_range_m"]
+    estimate = maxleap.estimate(animal["L1_m"], animal["L2_m"], animal["L3_m"], animal["mass_kg"], c,
+                                maxleap.TAXON_GROUP[REFERENCE_TAXON])
+    estimate = dict(maxleap.slim(estimate), low=estimate["low"], high=estimate["high"], label=estimate["label"])
     return dict(
-        animal=animal, c=c, models=models, force=force, published_range=pub,
+        animal=animal, c=c, models=models, max_estimate=estimate, verdicts=verdicts(models, pub, estimate),
+        force=force, published_range=pub,
         within_published_range=bool(pub["min_m"] <= rng <= pub["max_m"]),
         assumptions=[
             f"c = {c:.2f} is an ASSUMPTION (crouched hip-to-toe distance as a fraction of leg length).",
