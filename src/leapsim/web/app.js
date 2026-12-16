@@ -332,7 +332,7 @@
 
   // The headline: the estimated maximum leap of the lemur, and of the chosen animal of the table.
   // Every number and sentence is written by Python (leapsim.maxleap); this only places them.
-  function maxCard(who, est) {
+  function maxCard(who, est, labLine) {
     var card = el("div", { cls: "max-card" }, [el("p", { cls: "who", text: who })]);
     card.style.borderLeftColor = colour(MAX);
     if (est.status === "ok") {
@@ -341,6 +341,7 @@
       card.appendChild(big);
       card.appendChild(el("p", { cls: "range", text: "range " + fmt(est.range_m.low, 1) + " to " + fmt(est.range_m.high, 1) +
         " m  (low " + fmt(est.range_m.low, 2) + ", central " + fmt(est.range_m.central, 2) + ", high " + fmt(est.range_m.high, 2) + ")" }));
+      if (labLine) { card.appendChild(el("p", { cls: "lab", text: labLine })); }
       card.appendChild(el("p", { cls: "detail", text: "Straight up: about " + fmt(est.rise_m.central, 1) + " m (" +
         fmt(est.rise_m.low, 2) + " to " + fmt(est.rise_m.high, 2) + " m). Central inputs: muscle fraction " + est.central.f +
         " of body mass, muscle work " + est.central.w + " J per kg, take-off " + fmt(est.central.takeoff_speed_ms, 2) +
@@ -359,7 +360,7 @@
     var cards = $("max-cards");
     clear(cards);
     cards.appendChild(maxCard("The lemur: one measured " + a.common_name + ", " + a.name + " (" + a.mass_kg +
-      " kg, leg " + fmt(a.L_m * 1000, 0) + " mm)", ref.max_estimate));
+      " kg, leg " + fmt(a.L_m * 1000, 0) + " mm)", ref.max_estimate, info.lab_line));
     if (mine) { cards.appendChild(maxCard("Your animal: " + clip(mine.name, 60) + " (" + mine.mass_kg + " kg, leg " +
       fmt(mine.L_m * 1000, 0) + " mm)", mine.max_estimate)); }
     $("max-validation").textContent = info.validation_line;

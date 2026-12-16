@@ -682,3 +682,33 @@ other inputs the models were built from.
   Model C is not fitted.
 - Not checked: the animation lane and the collapsed "earlier hypotheses" block were below
   the fold of the one screenshot; Safari, Firefox, a person's eye on the page.
+
+## M9 a2: fixes from the check of Model C
+- Sources re-opened in this run (2026-12-15): the ISB 2005 abstract 0359 (the "25-40%" sentence
+  has no species, muscle list, sample or citation); the Boulinguez-Ambroise 2023 PDF (no
+  statement of the Galago sample size; footnote "Data from Aerts (1998)"); Marsh 2022 in an
+  archived copy of the PMC page (the live page showed a robot check): "calculated muscle
+  mass-specific work output of 45-50 J kg-1 in the longest jumps". Bobbert 2014 could not be
+  re-opened (HTTP 403, archived copy is not the PDF); its row says so.
+- results/published_muscle.csv: f_galago_range is no longer the bushbaby's high fraction
+  (used_for f_sensitivity: a labelled sensitivity row, in no estimate); f_galago_table4 is the
+  bushbaby's low, central and high; "(two bushbabies)" removed; the 45-50 against "up to 60"
+  discrepancy noted in w_frog_1997; f_lorisid_whole_body carries 0.35 as a ceiling check.
+- Result, bushbaby (results/maxleap.md): rise 1.44 m, range 1.06 to 1.70 m (was 1.06 to 2.77);
+  leap 2.94 m, range 2.17 to 3.45 m (was up to 5.59). Both published jumps (2.25 m, 1.74 m) are
+  now OUTSIDE the range: central 36 % and 17 % too low, high 25 % and 2 % short; matching them
+  would take 92 and 72 J/kg. The validation therefore fails on the low side, and the README,
+  the report and the page say so.
+- Result, lemur: unchanged, central 1.47 m (low 0.86, high 3.32 m). New on the page and in the
+  report: the high end needs a mean push of 10.0 body weights and 1121 W/kg (flag "High end");
+  a visible line says lab running jumps reached 2 m, so the upper half of the range is the one
+  to read as the maximum.
+- Sensitivity: the unused 0.4 row is shown and labelled but not counted in the spread, so the
+  spread is now w 144 %, f 108 % (was f 233 %); inside the low-high range f still moves the
+  leap more (1.22 to 2.81 m) than w (1.04 to 1.75 m).
+- Limits in maxleap.md: denominator mismatch of the central w (conservative, values not
+  retuned); the muscle fractions left out and where the reason is; the failed bushbaby check.
+- README: "The rule was fixed before the numbers were seen" removed (no file supports it).
+- Assumptions: SPEC.md "Assumptions (M9)", as the prompt ordered.
+- Not done: the accepted upload range 0.01 to 0.60 is unchanged (a flag was added instead).
+

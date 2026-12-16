@@ -427,15 +427,32 @@ Assumptions (M9):
   published values (bonobo, 119 J/kg) are in the sensitivity table only.
 - Borrowed f: all five species of the one comparative table that was
   opened; central = their median.
-- Bushbaby f: 0.25 / 0.25 / 0.40. The other published value (0.06) is
-  shown as a second validation run, not hidden.
+- Bushbaby f: 0.25 / 0.25 / 0.25, the one tabulated extensor fraction.
+  (Changed after the first check, M9 a2: the earlier high value 0.40
+  came from an uncited "according to the literature" sentence and is
+  above the 35 % whole-body muscle share of galagos in the same file.
+  It is now a labelled sensitivity row only. The change makes the
+  validation worse: both published jumps fall outside the range.) The
+  other published value (0.06) is shown as a second validation run,
+  not hidden.
+- The range rule, the published values and the first results arrived
+  in the same commits, so no file shows that the rule came first.
+- Central w (60 J/kg) is per kg of total hind-limb muscle, while f
+  counts extensor muscles only; the like-for-like w is the high value
+  (70 J/kg). The central estimate is therefore conservative (low). The
+  values were not retuned.
+- The plausibility checks run on the central and on the high estimate;
+  the high end carries its own flag on screen.
+- The spread statistic of the sensitivity table leaves out a row that
+  is not used in any estimate (f_sensitivity).
 - The validation uses the measured Galago moholi leg with the muscle
   fraction published for Galago senegalensis.
 - Loris: cannot estimate. Mouse lemur validation: not run (no f, no
   measured leg).
 - Mean muscle power uses the constant-force push time 2 d / v.
-- User muscle_fraction is accepted from 0.01 to 0.60; blank taxon_group
-  means "other".
+- User muscle_fraction is accepted from 0.01 to 0.60 (an assumption,
+  not a published limit); a value above the highest tabulated fraction
+  is flagged. Blank taxon_group means "other".
 - The older results table (results_csv) keeps its columns; the maximum
   estimate has its own columns beside it.
 - In the animation the maximum estimate is the main leap. Beside it the

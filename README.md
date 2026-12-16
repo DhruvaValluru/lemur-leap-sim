@@ -23,11 +23,18 @@ an estimate from an energy budget (Model C), not a measurement, for one measured
 - The lemur's muscle share is BORROWED: no value is published for the ring-tailed lemur
   or any other lemurid, so the estimate uses the five species of one published table
   (lowest 0.12, median 0.14, highest 0.25 of body mass). This is the largest uncertainty.
-- Checked, not fitted: the same formula with the bushbaby's own published muscle share
-  predicts a 1.44 m straight-up jump. The published jumps are 2.25 m (36 % too low) and
-  1.74 m (17 % too low); both are inside the low-high range (1.06 to 2.77 m). With the
-  other published muscle share for the bushbaby (0.06) it predicts 0.28 m, 88 % too low
-  and outside the range. So the central value is more likely too low than too high.
+- Checked, not fitted, and the check FAILED on the low side: the same formula with the
+  bushbaby's one tabulated muscle share (0.25) predicts a 1.44 m straight-up jump, range
+  1.06 to 1.70 m. The published jumps are 2.25 m (central 36 % too low) and 1.74 m
+  (central 17 % too low); both are outside the low-high range, since even the high
+  estimate of 1.70 m is short (by 25 % and 2 %). Matching them would take 92 and 72 J/kg
+  of muscle work; the range stops at 70. With the other published muscle share for the
+  bushbaby (0.06) it predicts 0.28 m, 88 % too low. So for a specialised leaper this
+  energy budget is too low, and it is not an upper limit.
+- For the lemur, read the upper half of the range as the maximum: published lab running
+  jumps of lemurs reached 2 m, more than the central 1.47 m. The high end (3.3 m) in turn
+  needs a mean push of 10.0 body weights and a mean muscle power of 1121 W/kg, the level
+  reported for bushbabies (1100 W/kg), and it uses the bushbaby's muscle share (0.25).
 - No measured maximum leap of a ring-tailed lemur was found, so the lemur estimate has no
   direct check. Published lab running jumps of lemurs covered 0.5 to 2 m; those are task
   distances, not maxima.
@@ -155,19 +162,26 @@ drag, no run-up. c = 0.40 (ASSUMPTION).
 | Animal | Muscle share f (low / central / high) | Leap, low (m) | Leap, central (m) | Leap, high (m) | Straight up, central (m) |
 |--------|---------------------------------------|---------------|-------------------|----------------|--------------------------|
 | LCAT_6848 (ring-tailed lemur) | 0.12 / 0.14 / 0.25, BORROWED from other species | 0.86 | 1.47 | 3.32 | 0.68 |
-| GMOH_3185 (bushbaby) | 0.25 / 0.25 / 0.40, published for *Galago senegalensis* | 2.17 | 2.94 | 5.59 | 1.44 |
+| GMOH_3185 (bushbaby) | 0.25 / 0.25 / 0.25, one tabulated value for *Galago senegalensis* | 2.17 | 2.94 | 3.45 | 1.44 |
 | LTAR_1902 (slender loris) | none published | no estimate | no estimate | no estimate | no estimate |
 
 - Muscle work w: 45 J/kg (low, guinea fowl), 60 and 70 J/kg (central and high, Cuban tree
   frog). Low = lowest f x lowest w, central = central x central, high = highest x highest.
-  The rule was fixed before the numbers were seen and nothing is fitted to a jump.
+  Nothing is fitted to a jump.
+- The central value is conservative: the central w (60 J/kg) is per kg of ALL hind-limb
+  muscle, while f counts extensor muscles only. The like-for-like w is 70 J/kg, which
+  alone would put the lemur's central leap at 1.75 m. The values were not changed.
 - Every published number is in `results/published_muscle.csv` with its exact sentence and
   the address it was read at.
-- Validation (bushbaby, straight up): predicted 1.44 m against the published 2.25 m (36 %
-  too low) and 1.74 m (17 % too low), both inside the low-high range of 1.06 to 2.77 m.
-  With the other published muscle share (0.06): 0.28 m, 88 % and 84 % too low, outside the
-  range. The mouse lemur check could not be run (no published muscle share, no measured
-  leg).
+- Validation (bushbaby, straight up): predicted 1.44 m (range 1.06 to 1.70 m) against the
+  published 2.25 m (36 % too low) and 1.74 m (17 % too low). Both published jumps are
+  outside the low-high range: the high estimate is 25 % and 2 % short of them. With the
+  other published muscle share (0.06): 0.28 m, 88 % and 84 % too low, outside the range.
+  The mouse lemur check could not be run (no published muscle share, no measured leg).
+- A larger bushbaby muscle share (25 to 40 % of body weight) is quoted in one conference
+  abstract "according to the literature", with no species, muscle list, sample or source.
+  Its upper end is above the whole-body muscle share of galagos in the same file (35 %),
+  so it is not used in any estimate; it is one labelled row of the sensitivity table.
 - Lemur: the longest published lab running jump (2 m, a task distance with a run-up, not a
   maximum) is longer than the central estimate, which is 27 % below it; it is inside the
   low-high range. No measured maximum leap of a ring-tailed lemur was found.
@@ -175,8 +189,14 @@ drag, no run-up. c = 0.40 (ASSUMPTION).
   weights (published peaks are 6 to 12). The implied mean muscle power is 640 W/kg,
   above the 250 to 400 W/kg that muscle alone delivers, so the leap would need a tendon
   spring or a longer push. Whether the lemur has one is not known here.
-- What moves the estimate most: the muscle share f (spread 233 % of the central leap),
-  then the muscle work w (144 %), the take-off angle (17 %) and c (5 %).
+- Plausibility of the lemur's high leap (3.32 m): a mean push of 10.0 body weights, which
+  is already inside the published PEAK range (a mean is below its peak), and a mean muscle
+  power of 1121 W/kg, the level reported for bushbabies (1100 W/kg). The bushbaby's own
+  central leap implies 17.7 body weights and 1864 W/kg, above both published figures.
+- What moves the estimate: inside the low-high range the muscle share f moves the lemur's
+  leap from 1.22 to 2.81 m and the muscle work w from 1.04 to 1.75 m. Across every value
+  in the sensitivity table (which adds a bonobo study at 119 J/kg) the spread is 144 % of
+  the central leap for w, 108 % for f, 17 % for the take-off angle and 5 % for c.
 
 The sections that follow are the earlier Models A and B. They are kept as what did not
 work: they need a push of about 27 body weights and predict that the loris out-leaps the

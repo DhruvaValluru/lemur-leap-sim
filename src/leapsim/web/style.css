@@ -203,6 +203,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .max-card .big { font: 600 44px/1.05 var(--serif); margin: 0; font-variant-numeric: tabular-nums; }
 .max-card .big small { font: 600 16px var(--sans); color: var(--muted); margin-left: 6px; }
 .max-card .range { font-size: 16px; font-weight: 600; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+.max-card .lab { font-size: 14px; font-weight: 600; margin: 6px 0 0; }
 .max-card .detail { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
 .max-card .none { font: 600 20px/1.2 var(--serif); margin: 0; }
 .max-card ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }

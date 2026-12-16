@@ -195,7 +195,7 @@ def maxleap_payload(c):
         explanation="Energy budget: body mass x the share of it that is leaping muscle x the most work a kg of "
                     "muscle can do, all spent on one standing leap.",
         note=info["note"], elastic=info["elastic"], rule=info["rule"], file=info["file"],
-        validation_line=info["validation_line"],
+        validation_line=info["validation_line"], lab_line=info["lab_line"],
         validation=[dict(test=v["test"], ran=v["ran"], sentence=v["sentence"], error_pct=v["error_pct"],
                          inside_low_high=v["inside_low_high"]) for v in info["validation"]],
         report="results/" + maxleap.MD_NAME, n_published_rows=info["n_published_rows"])

@@ -119,6 +119,8 @@ def test_reference_answer_has_the_headline_and_what_it_rests_on(server):
     info = data["maxleap"]
     assert info["validation_line"] == maxleap.validation_line(maxleap.validation())
     assert "not a fit" in info["validation_line"] and "too low" in info["validation_line"]
+    assert info["lab_line"] == maxleap.lab_line(maxleap.validation()) and "upper half" in info["lab_line"]
+    assert est["checks_high"] and any(flag.startswith("High end") for flag in est["flags"])
     assert info["file"] == maxleap.PUBLISHED_FILE and info["n_published_rows"] == len(maxleap.load_published())
     tests_run = {v["test"] for v in info["validation"]}
     assert {"vertical jump", "not run"} <= tests_run                         # the miss and the test not run are both sent
@@ -183,7 +185,8 @@ def test_page_puts_the_estimate_first_and_the_failed_hypotheses_behind_a_heading
     assert html.index('id="headline"') < html.index('id="failed"')
     assert '<details class="failed" id="failed">' in html                   # collapsed until opened
     js = (WEB / "app.js").read_text(encoding="utf-8")
-    for name in ("renderHeadline", "validation_line", "est.flags", "range_m.low", "range_m.high", ".band", ".marks"):
+    for name in ("renderHeadline", "validation_line", "lab_line", "est.flags", "range_m.low", "range_m.high", ".band",
+                 ".marks"):
         assert name in js, name
     # the page paints; it computes no leap: no physics constants or formulas in the script
     for banned in ("9.80665", "Math.sin(2", "muscle_fraction *", "* 60"):
@@ -209,6 +212,11 @@ def test_readme_and_spec_quote_the_numbers_of_the_result_file():
     for pct in {abs(p) for _, p in checks}:
         assert f"{pct} %" in section, pct
     assert "outside the\n  range" in section or "outside the range" in section
+    assert "fixed before the numbers were seen" not in readme                 # no file supports that claim
+    vertical = [v for v in maxleap.validation() if v["test"] == "vertical jump"]
+    assert vertical and not any(v["inside_low_high"] for v in vertical)
+    flat = " ".join(readme.split())
+    assert "both are outside the low-high range" in flat and f"{vertical[0]['predicted']['high']:.2f} m" in flat
     spec = (REPO / "SPEC.md").read_text(encoding="utf-8")
     assert "### M9 Maximum leap estimate (Model C)" in spec and "Validation rule" in spec and "Pass rule" in spec
     guide = (REPO / "EXTRA_ADDITIONS.md").read_text(encoding="utf-8")

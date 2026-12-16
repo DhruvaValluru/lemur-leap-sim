@@ -168,7 +168,15 @@ def test_validation_numbers_reproduce_and_misses_are_reported():
     # the actual result, good or bad: the central value under-predicts both published jumps
     assert record["error_pct"] == pytest.approx(-35.9, abs=0.5) and "too low" in record["sentence"]
     assert main["jump_galago_forceplate"]["error_pct"] == pytest.approx(-17.1, abs=0.5)
-    assert record["inside_low_high"] is True
+    # checker finding (M9 a2): the uncited 25-40 % sentence is no longer the bushbaby's high fraction, so
+    # both published jumps are OUTSIDE the range, and the files say so
+    assert f["low"] == f["central"] == f["high"]
+    for v in main.values():
+        assert v["inside_low_high"] is False and "OUTSIDE" in v["sentence"]
+        assert v["predicted"]["high"] < v["published_m"]
+        assert v["high_error_pct"] == pytest.approx(100 * (v["predicted"]["high"] - v["published_m"]) / v["published_m"])
+        assert v["needed_w_J_per_kg"] == pytest.approx(G * (v["published_m"] + d) / f["central"])
+        assert v["needed_w_J_per_kg"] > w["high"] and f"{v['needed_w_J_per_kg']:.0f} J/kg" in v["sentence"]
     alt = [v for v in results if v["test"].startswith("vertical jump, second")]
     assert len(alt) == 2 and all(v["inside_low_high"] is False and "OUTSIDE" in v["sentence"] for v in alt)
     not_run = [v for v in results if not v["ran"]]
@@ -179,6 +187,61 @@ def test_validation_numbers_reproduce_and_misses_are_reported():
     assert lab["published_m"] == pub["max_m"] and "not maxima" in lab["sentence"]
     line = maxleap.validation_line(results)
     assert "36 % too low" in line and "17 % too low" in line and "not a fit" in line
+    assert "does NOT contain" in line and f"{main['jump_galago_record']['predicted']['high']:.2f} m" in line
+
+
+def test_uncited_galago_fraction_is_a_labelled_sensitivity_row_only():
+    """Checker finding: 'according to the literature ... 25-40%' has no species, muscle list, sample or source,
+    and is above the whole-body muscle share in the same file. It feeds no estimate and no validation."""
+    rows = {r["id"]: r for r in maxleap.load_published()}
+    loose = rows["f_galago_range"]
+    assert not any(u.startswith(("f_low", "f_central", "f_high", "f_pool")) for u in loose["uses"])
+    assert loose["uses"] == ["f_sensitivity"]
+    whole = maxleap._number(maxleap._one(list(rows.values()), "check_whole_body"))
+    assert maxleap._number(loose) > whole                      # the reason it is not used
+    assert set(rows["f_galago_table4"]["uses"]) >= {"f_low:bushbaby", "f_central:bushbaby", "f_high:bushbaby"}
+    assert "two bushbabies" not in rows["f_galago_table4"]["sample_condition"]
+    assert "45" in rows["w_frog_1997"]["sample_condition"] and "403" in rows["f_marmoset_bobbert"]["confidence"]
+    sens = [r for r in maxleap.sensitivity()["rows"] if r["parameter"] == "muscle fraction f"]
+    row = next(r for r in sens if r["value"] == maxleap._number(loose))
+    assert "uncited" in row["label"] and "whole-body" in row["label"]
+    # the lemur's own numbers never used it
+    lemur = maxleap.estimate(*SEG, taxon_group="lemur")
+    assert lemur["f"]["high"] < maxleap._number(loose)
+
+
+def test_high_end_is_checked_and_flagged():
+    lemur = maxleap.estimate(*SEG, taxon_group="lemur")
+    high = {ch["check"]: ch for ch in lemur["checks_high"]}
+    assert high["force"]["value"] == lemur["high"]["k"] and high["power"]["value"] == lemur["high"]["mean_power_W_per_kg_muscle"]
+    assert high["force"]["verdict"] == "inside" and "peak" in high["force"]["text"].lower()
+    assert high["power"]["ok"] is False
+    flag = next(f for f in lemur["flags"] if f.startswith("High end"))
+    assert f"{lemur['range_m']['high']:.1f} m" in flag and f"{lemur['high']['k']:.1f} body weights" in flag
+    assert f"{lemur['high']['mean_power_W_per_kg_muscle']:.0f} W/kg" in flag and "Galago senegalensis" in flag
+    slim = maxleap.slim(lemur)
+    assert [c["check"] for c in slim["checks_high"]] == ["force", "power"] and "source" not in slim["checks_high"][0]
+    text = maxleap.report_markdown()
+    assert flag in text and "## Plausibility of the lemur's central and high leap" in text
+
+
+def test_lab_line_user_fraction_flag_and_limits():
+    results = maxleap.validation()
+    line = maxleap.lab_line(results)
+    lemur = maxleap.estimate(*SEG, taxon_group="lemur")
+    pub = reference.published_range_m()
+    assert pub["max_m"] > lemur["range_m"]["central"]
+    assert f"{pub['max_m']:g} m" in line and f"{lemur['range_m']['high']:.1f} m" in line and "upper half" in line
+    assert maxleap.summary()["lab_line"] == line
+    top = max(float(r["model_value"]) for r in maxleap.load_published() if "f_pool" in r["uses"])
+    big = maxleap.estimate(*SEG, muscle_fraction=top + 0.05)
+    assert "above the highest" in big["flags"][0]
+    assert "above the highest" not in maxleap.estimate(*SEG, muscle_fraction=top)["flags"][0]
+    text = maxleap.report_markdown()
+    limits = text[text.index("## Limits"):text.index("## Sources used")]
+    assert "total hind-limb muscle" in limits and "extensor" in limits and "conservative" in limits
+    assert "f_cmed_baker" in limits and "f_gmoh_baker" in limits and "f_galago_range" in limits
+    assert "fixed before" not in text
 
 
 def test_nothing_is_fitted_to_the_anchor_jump():

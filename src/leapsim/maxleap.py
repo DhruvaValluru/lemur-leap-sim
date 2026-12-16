@@ -21,6 +21,9 @@ column:
   f_pool                            the species f is BORROWED from when a group has none
   cannot_estimate:<group>           no defensible f exists: no estimate for that group
   f_alt:<group>                     a second published f, shown as a second validation run
+  f_sensitivity                     a published f that is NOT used in any estimate (it could not be
+                                    confirmed); a labelled row of the sensitivity table only
+  check_whole_body                  whole-body muscle share: a hind-limb fraction cannot exceed it
   validation_target:<group>         a published jump the prediction is compared with
   check_force_peak, check_power_limit, check_power_galago    plausibility checks
 Rule for the range (RANGE_RULE): low = lowest f x lowest w, central = central f x central w,
@@ -151,9 +154,16 @@ def fraction_range(group=DEFAULT_GROUP, rows=None, muscle_fraction=None):
         lo, hi = MUSCLE_FRACTION_RANGE
         if not lo <= f <= hi:
             raise ValueError(f"muscle_fraction {f:g} is outside the accepted range {lo:g}-{hi:g}")
+        flag = (f"Muscle fraction {f:g} of body mass was supplied in the upload; it is not checked against any "
+                "publication.")
+        pool = _used(rows, "f_pool")
+        if pool:
+            top = max(pool, key=_number)
+            if f > _number(top):
+                flag += (f" It is above the highest tabulated hind-limb extensor fraction in {PUBLISHED_FILE} "
+                         f"({_number(top):g}, {top['species'].split(' (')[0]}).")
         return dict(status="ok", kind="user", low=f, central=f, high=f, borrowed=False, reason="", sources=[],
-                    flag=f"Muscle fraction {f:g} of body mass was supplied in the upload; it is not checked "
-                         "against any publication.")
+                    flag=flag)
     blocked = _used(rows, f"cannot_estimate:{group}")
     if blocked:
         reason = (f"Cannot estimate: no published hind-limb muscle fraction exists for {GROUPS[group]} "
@@ -171,7 +181,8 @@ def fraction_range(group=DEFAULT_GROUP, rows=None, muscle_fraction=None):
         return dict(status="ok", kind="own", borrowed=False, reason="", **vals,
                     sources=[_source(r) for r in {p["id"]: p for p in picked.values()}.values()],
                     flag=f"Muscle fraction published for {species}: {vals['central']:g} of body mass "
-                         f"(published range {vals['low']:g}-{vals['high']:g}).")
+                         + (f"(published range {vals['low']:g}-{vals['high']:g})." if vals["low"] < vals["high"] else
+                            "(one tabulated value; low, central and high differ only in the muscle work)."))
     pool = _used(rows, "f_pool")
     if len(pool) < 3:
         raise ValueError(f"{PUBLISHED_FILE}: the borrowed pool (f_pool) needs at least 3 rows, found {len(pool)}")
@@ -245,8 +256,10 @@ def solve(L1, L2, L3, mass_kg, c, f, w):
     return out
 
 
-def _checks(central, rows):
-    """Plausibility of the central leap against published force and power values (text + numbers)."""
+def _checks(central, rows, level="central"):
+    """Plausibility of one leap (the central one, or the high one) against published force and power
+    values (text + numbers). central: a solve(...) dict. level: which estimate it is, for the wording."""
+    lead = "" if level == "central" else f"{level.capitalize()} estimate: "
     out = []
     force = _used(rows, "check_force_peak")
     if force:
@@ -256,9 +269,12 @@ def _checks(central, rows):
         out.append(dict(
             check="force", value=k, published_low=lo, published_high=hi, verdict=verdict, ok=bool(k <= hi),
             source=_source(force[0]),
-            text=f"Implied MEAN push force {k:.1f} body weights; published PEAK take-off forces of leaping "
+            text=f"{lead}Implied MEAN push force {k:.1f} body weights; published PEAK take-off forces of leaping "
                  f"strepsirhines are {lo:g} to {hi:g} body weights. A mean must be below the peak: "
-                 + ("plausible." if k <= hi else "this mean is ABOVE the published peak range (measured on "
+                 + ("plausible." if k < lo else
+                    "this mean is already INSIDE the published peak range, so the peak of such a push would sit "
+                    "near or above the top of what was measured." if k <= hi else
+                    "this mean is ABOVE the published peak range (measured on "
                     "animals of 1 kg and more), a warning that the leap may ask more force than legs give.")))
     power = _used(rows, "check_power_limit")
     if power:
@@ -270,12 +286,40 @@ def _checks(central, rows):
         out.append(dict(
             check="power", value=p, published_low=lo, published_high=hi, ok=bool(p <= hi),
             verdict="within" if p <= hi else "above", source=_source(power[0]),
-            text=f"Implied mean muscle power {p:.0f} W/kg over a push of {central['pushoff_time_s'] * 1000.0:.0f} ms; "
+            text=f"{lead}Implied mean muscle power {p:.0f} W/kg over a push of {central['pushoff_time_s'] * 1000.0:.0f} ms; "
                  f"muscle alone delivers about {lo:g}-{hi:g} W/kg. "
                  + ("Within what muscle can deliver directly." if p <= hi else
                     "Above that: the animal would need a tendon spring (elastic storage) or a longer push to "
                     "reach this leap. Whether it has one is not known here.") + extra))
     return out
+
+
+def _high_flag(high, range_high_m, f, checks_high, rows):
+    """One sentence for the screen: what the HIGH end of the range asks of the animal ('' if no checks).
+
+    high: the solve(...) dict of the high estimate. f: fraction_range(...). checks_high: _checks of it."""
+    by = {ch["check"]: ch for ch in checks_high}
+    if not by:
+        return ""
+    parts = []
+    if "force" in by:
+        ch = by["force"]
+        where = {"below": "below", "inside": "inside", "above": "ABOVE"}[ch["verdict"]]
+        parts.append(f"a mean push of {high['k']:.1f} body weights ({where} the published PEAK range of "
+                     f"{ch['published_low']:g} to {ch['published_high']:g}; a mean is below its peak)")
+    if "power" in by:
+        ch = by["power"]
+        galago = _used(rows, "check_power_galago")
+        parts.append(f"a mean muscle power of {high['mean_power_W_per_kg_muscle']:.0f} W/kg (muscle alone gives "
+                     f"{ch['published_low']:g}-{ch['published_high']:g} W/kg"
+                     + (f"; bushbabies are reported at up to {_number(galago[0]):g} W/kg, through elastic storage)"
+                        if galago else ")"))
+    text = f"High end ({range_high_m:.1f} m): it needs " + " and ".join(parts) + "."
+    if f["kind"] == "borrowed":
+        top = max(_used(rows, "f_pool"), key=_number)
+        text += (f" It also uses the highest borrowed muscle fraction ({f['high']:g}, the value of "
+                 f"{top['species'].split(' (')[0]}), so read it as what this leg could do with that animal's muscle.")
+    return text
 
 
 def estimate(L1, L2, L3, mass_kg, c=takeoff.C_CROUCH, taxon_group=DEFAULT_GROUP, muscle_fraction=None, rows=None):
@@ -292,7 +336,7 @@ def estimate(L1, L2, L3, mass_kg, c=takeoff.C_CROUCH, taxon_group=DEFAULT_GROUP,
     w = work_range(rows)
     base = dict(key=KEY, label=LABEL, short=SHORT, taxon_group=group, borrowed=f["borrowed"], rule=RANGE_RULE,
                 f={k: f[k] for k in ("low", "central", "high", "kind", "sources")}, w=w,
-                central=None, low=None, high=None, range_m=None, rise_m=None, checks=[])
+                central=None, low=None, high=None, range_m=None, rise_m=None, checks=[], checks_high=[])
     if f["status"] != "ok":
         return dict(base, status="cannot_estimate", reason=f["reason"], flags=[f["reason"]],
                     headline="No maximum-leap estimate: " + f["reason"])
@@ -307,10 +351,14 @@ def estimate(L1, L2, L3, mass_kg, c=takeoff.C_CROUCH, taxon_group=DEFAULT_GROUP,
         return dict(base, status="cannot_leap", reason=reason, flags=[f["flag"], reason],
                     headline="No maximum-leap estimate: " + reason)
     checks = _checks(solved["central"], rows)
+    checks_high = _checks(solved["high"], rows, "high")
     flags = [f["flag"], ESTIMATE_NOTE] + [ch["text"] for ch in checks if not ch["ok"]]
+    high_flag = _high_flag(solved["high"], range_m["high"], f, checks_high, rows)
+    if high_flag:
+        flags.append(high_flag)
     return dict(
         base, status="ok", reason="", central=solved["central"], low=solved["low"], high=solved["high"],
-        range_m=range_m, rise_m=rise_m, checks=checks, flags=flags,
+        range_m=range_m, rise_m=rise_m, checks=checks, checks_high=checks_high, flags=flags,
         headline=f"about {range_m['central']:.1f} m (range {range_m['low']:.1f} to {range_m['high']:.1f} m); "
                  f"straight up about {rise_m['central']:.1f} m ({rise_m['low']:.1f} to {rise_m['high']:.1f} m)")
 
@@ -326,8 +374,9 @@ def slim(estimate):
     out["f"]["source_ids"] = [src["id"] for src in estimate["f"]["sources"]]
     out["w"] = {k: v for k, v in estimate["w"].items() if k != "sources"}
     out["w"]["source_ids"] = [estimate["w"]["sources"][level]["id"] for level in LEVELS]
-    out["checks"] = [dict({k: v for k, v in ch.items() if k != "source"}, source_id=ch["source"]["id"])
-                     for ch in estimate["checks"]]
+    for key in ("checks", "checks_high"):
+        out[key] = [dict({k: v for k, v in ch.items() if k != "source"}, source_id=ch["source"]["id"])
+                    for ch in estimate[key]]
     return out
 
 
@@ -393,17 +442,25 @@ def validation(c=takeoff.C_CROUCH, table=None, rows=None):
             pub = _number(t)
             rise = est["rise_m"]
             err = _pct(rise["central"], pub)
+            high_err = _pct(rise["high"], pub)
             inside = bool(rise["low"] <= pub <= rise["high"])
+            # the muscle work that would be needed to match the published jump with this f (reported, never used)
+            needed_w = G * (pub + est["central"]["d_m"]) / est["f"]["central"]
             out.append(dict(
                 test="vertical jump", animal=m["animal"], species=m["species"], compared_with=t["id"],
                 published_m=pub, predicted=dict(rise), error_pct=err, inside_low_high=inside,
+                high_error_pct=high_err, needed_w_J_per_kg=needed_w,
                 f_used=dict(low=est["f"]["low"], central=est["f"]["central"], high=est["f"]["high"]), ran=True,
                 source=_source(t),
                 sentence=f"{m['species']} ({m['animal']} leg, f = {est['f']['central']:g}): predicted straight-up "
                          f"rise {rise['central']:.2f} m (range {rise['low']:.2f} to {rise['high']:.2f} m) against "
                          f"the published {pub:.2f} m ({t['species']}; {t['id']}). The central value is "
                          f"{abs(err):.0f} % {'too low' if err < 0 else 'too high'}; the published jump is "
-                         f"{'inside' if inside else 'OUTSIDE'} the low-high range."))
+                         f"{'inside' if inside else 'OUTSIDE'} the low-high range"
+                         + (f" (the high estimate is {abs(high_err):.0f} % "
+                            f"{'short of' if high_err < 0 else 'above'} it)" if not inside else "")
+                         + f". Matching it with this muscle fraction would take {needed_w:.0f} J/kg of muscle work "
+                           f"(the range uses {w['low']:g} to {w['high']:g} J/kg)."))
             for alt in _used(rows, f"f_alt:{group}"):
                 f_alt = _number(alt)
                 alt_rise = {level: solve(float(r["L1_m"]), float(r["L2_m"]), float(r["L3_m"]), float(r["mass_kg"]),
@@ -463,20 +520,40 @@ def validation_line(results):
     parts = [f"{abs(v['error_pct']):.0f} % {'too low' if v['error_pct'] < 0 else 'too high'} against the published "
              f"{v['published_m']:.2f} m" for v in main]
     v = main[0]
-    inside = all(x["inside_low_high"] for x in main)
+    n_inside = sum(1 for x in main if x["inside_low_high"])
+    contains = ("contains" if n_inside == len(main) else "does NOT contain" if n_inside == 0 else
+                f"contains only {n_inside} of")
+    all_short = all(x["predicted"]["high"] < x["published_m"] for x in main)
     return (f"Check on the bushbaby (not a fit): the same formula predicts a {v['predicted']['central']:.2f} m "
             f"straight-up jump, " + " and ".join(parts) + f"; the low-high range ({v['predicted']['low']:.2f} to "
-            f"{v['predicted']['high']:.2f} m) " + ("contains" if inside else "does NOT contain")
+            f"{v['predicted']['high']:.2f} m) " + contains
             + (" them." if len(main) > 1 else " it.")
-            + (" So the central value is more likely too low than too high." if all(x["error_pct"] < 0 for x in main)
+            + (f" Even the high estimate ({v['predicted']['high']:.2f} m) falls short, so for a specialised leaper "
+               "this model is too low, and it is not an upper limit." if all_short else
+               " So the central value is more likely too low than too high." if all(x["error_pct"] < 0 for x in main)
                else ""))
+
+
+def lab_line(results):
+    """One visible line for the lemur's card: what the published lab jumps say about the range ('' if none)."""
+    lab = next((v for v in results if v["test"].startswith("lab task") and v["ran"]), None)
+    if lab is None:
+        return ""
+    rng, top = lab["predicted"], lab["published_m"]
+    if top > rng["central"]:
+        return (f"Published lab running jumps of this species group reached {top:g} m (task distances with a run-up, "
+                f"not maxima). That is more than the central estimate ({rng['central']:.2f} m), so read the upper "
+                f"half of the range (up to {rng['high']:.1f} m) as the maximum.")
+    return (f"Published lab running jumps of this species group reached {top:g} m (task distances with a run-up, not "
+            f"maxima), which the central estimate ({rng['central']:.2f} m) exceeds.")
 
 
 def sensitivity(c=takeoff.C_CROUCH, table=None, rows=None):
     """One-at-a-time changes around the central estimate of the reference lemur.
 
     Returns {animal, central (solve dict), rows: [{parameter, value, label, max_range_m,
-    max_vertical_rise_m, change_pct}], most (parameter with the widest spread), spread_pct}.
+    max_vertical_rise_m, change_pct, in_spread}], most (parameter with the widest spread), spread_pct}.
+    in_spread is False for an f_sensitivity row (not used in any estimate): shown, not counted.
     """
     from leapsim import reference
 
@@ -487,18 +564,24 @@ def sensitivity(c=takeoff.C_CROUCH, table=None, rows=None):
     central = solve(*seg, c, f["central"], w["central"])
     out = []
 
-    def add(parameter, value, label, s, range_m=None):
+    def add(parameter, value, label, s, range_m=None, in_spread=True):
         rng = s["max_range_m"] if range_m is None else range_m
-        out.append(dict(parameter=parameter, value=value, label=label, max_range_m=rng,
+        out.append(dict(parameter=parameter, value=value, label=label, max_range_m=rng, in_spread=in_spread,
                         max_vertical_rise_m=s["max_vertical_rise_m"],
                         change_pct=_pct(rng, central["max_range_m"])))
 
     f_values = {_number(r): r for r in _used(rows, "f_pool")}
-    f_values.update({_number(r): r for r in rows if any(u.startswith("f_high:") for u in r["uses"])})
+    loose = _used(rows, "f_sensitivity")
+    f_values.update({_number(r): r for r in loose})
+    whole = _used(rows, "check_whole_body")
     for value in sorted(f_values):
         r = f_values[value]
-        add("muscle fraction f", value, f"{value:g} ({r['species'].split(' (')[0]}, {r['id']})",
-            solve(*seg, c, value, w["central"]))
+        label = f"{value:g} ({r['species'].split(' (')[0]}, {r['id']})"
+        if r in loose:
+            label = (f"{value:g} ({r['id']}: an uncited literature figure, NOT used in the estimate"
+                     + (f"; above the {_number(whole[0]):g} whole-body muscle share of row {whole[0]['id']}"
+                        if whole and value > _number(whole[0]) else "") + ")")
+        add("muscle fraction f", value, label, solve(*seg, c, value, w["central"]), in_spread=r not in loose)
     w_values = {}
     for r in _used(rows, "w_context"):
         w_values.setdefault(_number(r), r)
@@ -516,7 +599,8 @@ def sensitivity(c=takeoff.C_CROUCH, table=None, rows=None):
             flight.leap_range_m(v, theta, 0.0))
     spread = {}
     for r in out:
-        spread.setdefault(r["parameter"], []).append(r["max_range_m"])
+        if r["in_spread"]:                      # a value that is not used in any estimate does not count
+            spread.setdefault(r["parameter"], []).append(r["max_range_m"])
     spread_pct = {p: 100.0 * (max(v) - min(v)) / central["max_range_m"] for p, v in spread.items()}
     return dict(animal=a["name"], central=central, rows=out, spread_pct=spread_pct,
                 most=max(spread_pct, key=spread_pct.get))
@@ -529,7 +613,7 @@ def summary(c=takeoff.C_CROUCH, table=None, rows=None):
     return dict(
         c=c, key=KEY, label=LABEL, short=SHORT, rule=RANGE_RULE, note=ESTIMATE_NOTE, elastic=ELASTIC_NOTE,
         file=PUBLISHED_FILE, animals=measured_estimates(c, table, rows), validation=results,
-        validation_line=validation_line(results), groups=dict(GROUPS),
+        validation_line=validation_line(results), lab_line=lab_line(results), groups=dict(GROUPS),
         muscle_fraction_range=list(MUSCLE_FRACTION_RANGE),
         n_published_rows=len(rows))
 
@@ -630,7 +714,7 @@ def report_markdown(c=takeoff.C_CROUCH, table=None, rows=None):
         f"- {RANGE_RULE}",
         f"- Muscle work w: low {w['low']:g} J/kg ({w['sources']['low']['species']}), central {w['central']:g} J/kg "
         f"and high {w['high']:g} J/kg ({w['sources']['high']['species']}; per kg of all hind-limb muscle, and per "
-        "kg of the muscle that can power the jump). A bonobo study reports more "
+        "kg of the muscle that can power the jump; see the first line of Limits). A bonobo study reports more "
         f"({by_id['w_bonobo']['value']} J/kg), so the high value is not a hard ceiling; it is in the sensitivity "
         "table only."
         if "w_bonobo" in by_id else "",
@@ -649,21 +733,36 @@ def report_markdown(c=takeoff.C_CROUCH, table=None, rows=None):
     if main:
         est = next(m["estimate"] for m in info["animals"] if m["animal"] == main[0]["animal"])
         s = est["central"]
-        ceiling = solve_rise_only(s["d_m"], est["f"]["central"], w["high"])
-        lines += [
-            "",
-            f"What this means: with the tabulated f = {est['f']['central']:g}, even the highest muscle work "
-            f"({w['high']:g} J/kg) gives a rise of {ceiling:.2f} m. The formula reaches the published jumps only if "
-            "the bushbaby's leaping muscle is a larger share of its body than the tabulated value (the literature "
-            f"range goes to {est['f']['high']:g}) or its muscle delivers more than {w['high']:g} J/kg. So the "
-            "central value of this model tends to be too LOW for a specialised leaper, and the upper half of the "
-            "range should be taken seriously. " + info["validation_line"],
-        ]
-    lines += ["", "## Plausibility of the lemur's central leap", ""]
+        loose, whole = _used(rows, "f_sensitivity"), _used(rows, "check_whole_body")
+        n_out = sum(1 for v in main if not v["inside_low_high"])
+        needs = " and ".join(f"{v['needed_w_J_per_kg']:.0f} J/kg for the {v['published_m']:.2f} m jump" for v in main)
+        text = (f"What this means: {n_out} of the {len(main)} published bushbaby jumps "
+                f"{'is' if n_out == 1 else 'are'} outside the range of the model. With the one tabulated muscle "
+                f"fraction (f = {est['f']['central']:g}) the highest muscle work ({w['high']:g} J/kg) gives a rise of "
+                f"{est['rise_m']['high']:.2f} m. Matching the published jumps would take {needs}, more than the "
+                f"{w['high']:g} J/kg of the range, or a larger muscle fraction. ")
+        if loose:
+            lo = loose[0]
+            text += (f"A larger fraction is quoted once (row {lo['id']}: {lo['value']} {lo['units']}, \"{lo['exact_quote']}\"), "
+                     "but that sentence gives no species, muscle list, sample or source"
+                     + (f", and its upper end ({_number(lo):g}) is above the whole-body muscle share of galagos in row "
+                        f"{whole[0]['id']} ({_number(whole[0]):g})" if whole and _number(lo) > _number(whole[0]) else "")
+                     + ", so it is not used in the range; it is only a labelled row of the sensitivity table. ")
+        text += ("So this energy budget is too LOW for a specialised leaper and is not an upper limit for one: "
+                 "either the tabulated muscle fraction is too small, or the muscle delivers more work per kg than "
+                 "the range allows, or the published heights are not the rise of the centre of mass. Which of "
+                 "these it is, is not known here. " + info["validation_line"])
+        lines += ["", text]
+    lines += ["", "## Plausibility of the lemur's central and high leap", ""]
     ref = next((m for m in info["animals"] if m["estimate"]["status"] == "ok"
                 and m["animal"] == sens["animal"]), None)
     if ref:
-        lines += [f"- {ch['text']}" for ch in ref["estimate"]["checks"]]
+        lines += [f"- {ch['text']}" for ch in ref["estimate"]["checks"] + ref["estimate"]["checks_high"]]
+        lines += [f"- {flag}" for flag in ref["estimate"]["flags"] if flag.startswith("High end")]
+    for m in info["animals"]:
+        if m["estimate"]["status"] == "ok" and m is not ref:
+            lines += [f"- {m['species']} ({m['animal']}), for comparison. {ch['text']}"
+                      for ch in m["estimate"]["checks"] + m["estimate"]["checks_high"]]
     lines += [
         "",
         f"## What changes the estimate most ({sens['animal']}, one input at a time)",
@@ -681,14 +780,19 @@ def report_markdown(c=takeoff.C_CROUCH, table=None, rows=None):
     lines += [
         "",
         "Spread of the leap across the values shown, as a share of the central leap: "
-        + "; ".join(f"{p} {sens['spread_pct'][p]:.0f} %" for p in order) + f". The estimate depends most on "
-        f"**{sens['most']}**. For the take-off angle rows the straight-up column does not change.",
+        + "; ".join(f"{p} {sens['spread_pct'][p]:.0f} %" for p in order) + f". Across these values the estimate "
+        f"depends most on **{sens['most']}**. A row marked NOT used in the estimate is shown but not counted in the "
+        "spread. For the take-off angle rows the straight-up column does not change.",
         "",
         "## Limits",
         "",
+        _denominator_limit(rows, w, sens),
         "- No muscle was measured in this project. f and w come from other animals and other laboratories.",
-        "- The lemur's muscle fraction is borrowed; a real value for Lemur catta would narrow the range more than "
-        "anything else.",
+        _borrowed_limit(rows, sens),
+        _excluded_limit(rows, sens, c),
+        "- The check on the bushbaby failed on the low side (see Validation), so the range is not an upper limit "
+        "for a specialised leaper. Whether it is one for a ring-tailed lemur cannot be checked: no measured maximum "
+        "was found.",
         "- A standing leap on level ground: no run-up, no height drop, no branch spring, no drag. Wild leaps "
         "between trees often lose height, which lengthens them.",
         "- One animal per species; landmarks placed by an AI model, not checked by a human; c is assumed.",
@@ -705,6 +809,64 @@ def report_markdown(c=takeoff.C_CROUCH, table=None, rows=None):
             lines.append(f"- {text}")
     lines.append("")
     return "\n".join(line for line in lines if line is not None)
+
+
+def _denominator_limit(rows, w, sens):
+    """Limits line: the central w is per kg of ALL hind-limb muscle, f counts extensors only."""
+    like = sens["central"]["max_range_m"]
+    for r in sens["rows"]:
+        if r["parameter"] == "muscle work w" and r["value"] == w["high"]:
+            like = r["max_range_m"]
+    return (f"- Mismatch of denominators in the central value: the central muscle work ({w['central']:g} J/kg, row "
+            f"{w['sources']['central']['id']}) is per kg of total hind-limb muscle, while the muscle fraction f "
+            "counts extensor muscles only (hip extensors, hip adductors, knee extensors, ankle plantar flexors). The "
+            f"like-for-like figure for an extensor-only f is the high value ({w['high']:g} J/kg, row "
+            f"{w['sources']['high']['id']}), which alone would put the lemur's central leap at {like:.2f} m instead "
+            f"of {sens['central']['max_range_m']:.2f} m. So the central value is conservative (low). The values "
+            "were not changed.")
+
+
+def _borrowed_limit(rows, sens):
+    """Limits line: how far the borrowed f and the range of w each move the lemur's leap, inside the range."""
+    f, w = fraction_range(TAXON_GROUP[sens["animal"].split("_")[0]], rows), work_range(rows)
+
+    def span(parameter, lo, hi):
+        got = {r["value"]: r["max_range_m"] for r in sens["rows"] if r["parameter"] == parameter}
+        return got[lo], got[hi]
+
+    f_lo, f_hi = span("muscle fraction f", f["low"], f["high"])
+    w_lo, w_hi = span("muscle work w", w["low"], w["high"])
+    more = "more than" if f_hi - f_lo > w_hi - w_lo else "less than"
+    return (f"- The lemur's muscle fraction is borrowed. Inside the low-high range it moves the leap from {f_lo:.2f} "
+            f"to {f_hi:.2f} m (f {f['low']:g} to {f['high']:g}, central w), {more} the muscle work does "
+            f"({w_lo:.2f} to {w_hi:.2f} m for w {w['low']:g} to {w['high']:g} J/kg, central f). A measured value for "
+            "Lemur catta is the missing number.")
+
+
+def _excluded_limit(rows, sens, c):
+    """Limits line: published muscle fractions that are in the file but in no estimate, and why."""
+    from leapsim import reference
+
+    a = reference.reference_animal()
+    w = work_range(rows)
+    parts, leaps = [], []
+    for r in rows:
+        if r["topic"] != "muscle-mass" or not r["model_value"]:
+            continue
+        if any(u.startswith(("f_low", "f_central", "f_high", "f_pool", "check_")) for u in r["uses"]):
+            continue
+        value = _number(r)
+        s = solve(a["L1_m"], a["L2_m"], a["L3_m"], a["mass_kg"], c, value, w["central"])
+        leaps.append(s["max_range_m"])
+        parts.append(f"{value:g} ({r['species'].split(' (')[0]}, row {r['id']}; with it the lemur's central leap would "
+                     f"be {s['max_range_m']:.2f} m)")
+    if not parts:
+        return None
+    pub = reference.published_range_m()
+    return ("- Published muscle fractions that are in the file but in no estimate: " + "; ".join(parts) + ". For "
+            f"scale, the published lab running jumps cover {pub['min_m']:g} to {pub['max_m']:g} m "
+            "(results/published_leaps.csv). Why each is left out (a different muscle list or body-mass basis, or no "
+            "source) is in its row's sample_condition; the disagreement between them is not settled here.")
 
 
 def solve_rise_only(d, f, w):
