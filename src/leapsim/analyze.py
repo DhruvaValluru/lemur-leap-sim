@@ -28,7 +28,7 @@ import sys
 import warnings
 from pathlib import Path
 
-from leapsim import experiments, kinematics, maxleap, measure, reference, takeoff
+from leapsim import bonecompare, experiments, kinematics, maxleap, measure, reference, takeoff
 
 MAX_ROWS = 200
 MAX_SHEET_ROWS = 5 * MAX_ROWS    # physical rows of an .xlsx sheet that are looked at (blank ones included)
@@ -419,7 +419,8 @@ def analyze_table(df, c=takeoff.C_CROUCH):
       c, k_anchor, m_anchor_kg, k_force_limit, n_rows, ignored_columns, notes (list of text),
       rows: [ {row, name, mass_kg, L1_m, L2_m, L3_m, L_m, segments_assumed, muscle_fraction, taxon_group,
                max_estimate (maxleap.estimate: status, central, low, high, range_m, rise_m, flags),
-               rel_leg_length,
+               rel_leg_length, same_muscle ({real, common}: bonecompare.compact, the three limits with the
+               muscle every animal shares, at the animal's own mass and at the common mass),
                d_m, models: {"A" | "B" | "force_limited": {k, best_angle_deg, best_angle_rad,
                takeoff_speed_ms, max_range_m, max_vertical_rise_m, vertical_takeoff_speed_ms,
                d_m, pushoff_time_s, flight_time_s, apex_rise_m, k_le_12, label}},
@@ -436,6 +437,8 @@ def analyze_table(df, c=takeoff.C_CROUCH):
     rows, ignored = parse_rows(df)
     k_anchor, m_anchor = reference.anchor(c)
     published = maxleap.load_published()
+    shared = bonecompare.shared_muscle(published)      # one muscle for every animal (SPEC M10)
+    common_kg = bonecompare.common_mass_kg()
     out_rows = []
     for r in rows:
         models = reference.solve_models(r["L1_m"], r["L2_m"], r["L3_m"], r["mass_kg"], c)
@@ -458,7 +461,8 @@ def analyze_table(df, c=takeoff.C_CROUCH):
         drawable = True
         out_rows.append(dict(
             r, rel_leg_length=r["L_m"] / r["mass_kg"] ** (1.0 / 3.0), d_m=models["A"]["d_m"], models=models,
-            max_estimate=estimate, drawable=drawable, warnings=warnings))
+            max_estimate=estimate, drawable=drawable, warnings=warnings,
+            same_muscle=bonecompare.row_compact(r["L1_m"], r["L2_m"], r["L3_m"], r["mass_kg"], c, shared, common_kg)))
     return dict(
         c=c, k_anchor=k_anchor, m_anchor_kg=m_anchor, k_force_limit=reference.published_force_limit()["k"],
         n_rows=len(out_rows), ignored_columns=ignored, notes=honesty_notes(c), rows=out_rows,

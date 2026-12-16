@@ -712,3 +712,36 @@ other inputs the models were built from.
 - Assumptions: SPEC.md "Assumptions (M9)", as the prompt ordered.
 - Not done: the accepted upload range 0.01 to 0.60 is unchanged (a flag was added instead).
 
+## M10 a1: same muscle, different bones
+- Question (user): give every animal the average published muscle and see how much of the
+  difference in leaping comes from the bones alone.
+- New: src/leapsim/bonecompare.py. One shared muscle for every animal, read from
+  results/published_muscle.csv: f 0.14 (median of the pooled fractions), w 60 J/kg (45 to 70),
+  p 325 W/kg (midpoint of 250 to 400, row power_muscle_limit), k 9 body weights (midpoint of the
+  peak forces 6 to 12, row force_peak_strepsirhines). Three limits on the push over
+  d = L (1 - c): energy (Model C), power (m v dv/dx = P/v - m g sin(theta), scipy solve_ivp from
+  a small start speed, repeated with a 100 times smaller one), force (takeoff.takeoff_speed).
+  Leap = the smallest; the binding limit is reported. The power limit was available.
+- Result (results/bone_comparison.md, c = 0.40, central; energy / power / force limit, leap):
+  bushbaby leg GMOH_3185 1.59 / 0.44 / 1.43 m, leap 0.44 m (power);
+  lemur leg LCAT_6848 1.47 / 0.68 / 2.96 m, leap 0.68 m (power);
+  loris leg LTAR_1902 1.59 / 0.45 / 1.48 m, leap 0.45 m (power).
+  The same at each animal's real mass and on one 2.76 kg body: body mass cancels, because the
+  muscle is a fixed share of it. Against the lemur's leg the bushbaby's leaps 35 % and the
+  loris's 34 % shorter. Spread between the legs: energy limit 8 % (short legs slightly ahead),
+  power limit 35 %, force limit 52 %. Low to high: 0.36-0.52, 0.55-0.81, 0.36-0.53 m.
+- Said plainly in every output: only the total leg length enters; the proportions L1 : L2 : L3
+  are shown but change no number (no moment arms); these are not predictions for the species (a
+  real bushbaby has more muscle and a tendon spring).
+- Outputs: results/bone_comparison.csv, .png, .md through run_all; "same_muscle" on analysed
+  rows and in /api/reference and /api/analyze; the section "Same muscle, different bones" on the
+  Simulator tab (table, canvas bars with the binding limit outlined, real / same body mass
+  toggle, paragraph, assumptions); README subsection; SPEC M10 with its assumptions.
+- The 200-animal answer was 84 kB over its 1.5 MB budget with the new fields. Fix: an analysis
+  sends only the parts that change with c, and a table of more than 150 animals carries this
+  section's numbers for its first 15 rows and the chosen one (said on screen).
+- Looked at: headless Chrome (new scratch profile), the section with the template animals
+  loaded, PNG read: table, bars, outline and labels drawn. The toggle was not clicked in the
+  browser; both of its states are covered by the data tests only.
+- Tests 837/837, 0 skipped (logs/m10-a2.txt). Pre-existing result files unchanged by run_all.
+- Not done: nothing pushed. Not checked by a checker.

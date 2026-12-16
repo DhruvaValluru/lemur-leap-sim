@@ -43,6 +43,33 @@
     </details>
   </section>
 
+  <section class="panel" id="same-muscle" aria-labelledby="sm-title">
+    <div class="panel-head split">
+      <div>
+        <h2 id="sm-title">Same muscle, different bones</h2>
+        <p class="sub" id="sm-muscle">Calculating…</p>
+      </div>
+      <fieldset class="seg" id="sm-mass-pick">
+        <legend>Body mass</legend>
+        <label><input type="radio" name="sm-mass" value="real" checked><span>real body mass</span></label>
+        <label><input type="radio" name="sm-mass" value="common"><span>same body mass</span></label>
+      </fieldset>
+    </div>
+    <p class="hint first" id="sm-mass-note"></p>
+    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="sm-title">
+      <table id="sm-table"></table>
+    </div>
+    <div class="stage bars-stage">
+      <canvas id="sm-bars" role="img" aria-label="Bar chart: for each animal the leap allowed by the energy, power and force limit with the same muscle. The same numbers are in the table above."></canvas>
+    </div>
+    <p class="sm-meaning" id="sm-meaning"></p>
+    <ul id="sm-messages" class="note-list"></ul>
+    <details class="col-help" open>
+      <summary>What the model can and cannot see of the bones, and the assumptions</summary>
+      <ul id="sm-assumptions" class="note-list"></ul>
+    </details>
+  </section>
+
   <section class="panel sim" aria-labelledby="sim-title">
     <div class="panel-head split">
       <div>

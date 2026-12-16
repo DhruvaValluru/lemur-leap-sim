@@ -198,9 +198,47 @@ drag, no run-up. c = 0.40 (ASSUMPTION).
   in the sensitivity table (which adds a bonobo study at 119 J/kg) the spread is 144 % of
   the central leap for w, 108 % for f, 17 % for the take-off angle and 5 % for c.
 
-The sections that follow are the earlier Models A and B. They are kept as what did not
+After the next section (same muscle, different bones) come the earlier Models A and B. They are kept as what did not
 work: they need a push of about 27 body weights and predict that the loris out-leaps the
 bushbaby.
+
+### Same muscle, different bones (`results/bone_comparison.csv`, `results/bone_comparison.md`)
+
+What if every animal had the same muscle: how much of the difference in leaping would
+come from the bones alone? Every animal gets identical published muscle values
+(`results/published_muscle.csv`): leg muscle 0.14 of body mass (the median of the
+pooled fractions), muscle work 60 J/kg, muscle power 325 W/kg (midpoint of the
+published 250 to 400, row `power_muscle_limit`) and a mean push of at most 9 body
+weights (midpoint of the published peak forces 6 to 12, row `force_peak_strepsirhines`;
+a peak used as a mean is an ASSUMPTION). Three limits are computed for the same push
+over d = L (1 - c), c = 0.40 (ASSUMPTION), and the leap is the smallest: the energy
+limit (Model C), the power limit (constant power, integrated numerically) and the
+force limit. Nothing is fitted to any jump.
+
+| Leg of | L (mm) | L / mass^(1/3) | Energy limit | Power limit | Force limit | Leap = smallest | Binding limit | Against the longest leg | Low to high |
+|---|---|---|---|---|---|---|---|---|---|
+| Galago moholi (GMOH_3185) | 144 | 0.260 | 1.59 m | 0.44 m | 1.43 m | 0.44 m | power | -35 % | 0.36 to 0.52 m |
+| Lemur catta (LCAT_6848) | 297 | 0.212 | 1.47 m | 0.68 m | 2.96 m | 0.68 m | power | longest leg | 0.55 to 0.81 m |
+| Loris tardigradus (LTAR_1902) | 148 | 0.266 | 1.59 m | 0.45 m | 1.48 m | 0.45 m | power | -34 % | 0.36 to 0.53 m |
+
+- On energy alone the bones barely matter: the three energy limits differ by 8 %,
+  and the short legs are slightly ahead (less lifting during the push).
+- The bones matter through the push-off distance: the power limits differ by 35 % and
+  the force limits by 52 %. In every case the power limit is the smallest, so it sets
+  the leap, and the leaps differ by 35 %.
+- Body mass cancels (muscle is a fixed share of it): the leaps are the same at each
+  animal's real mass and with every leg on a 2.76 kg body. The lemur's leg scaled from
+  half to twice its length gives 0.45 to 1.01 m (`results/bone_comparison.png`).
+- What the model sees of the bones is the total leg length only. The proportions
+  L1 : L2 : L3 are reported but change no number: no joint moment arms, muscle
+  attachments or tendons are modelled.
+- These are not predictions for the species and do not rank them. A real bushbaby leaps
+  far beyond 0.44 m: it has more leg muscle than the shared value and is reported to
+  use a tendon spring, which beats the direct power limit.
+
+On the page the same numbers are in the section "Same muscle, different bones" of the
+Simulator tab, with a "real body mass / same body mass" toggle; uploaded animals appear
+in the same table.
 
 ### Leg segments (`results/segment_lengths.csv`)
 
@@ -678,7 +716,8 @@ A step-by-step guide for a newcomer, including the scans and re-doing the landma
   `results/published_leaps.csv`, the three experiment tables and figures
   (`results/exp1_swap`, `exp2_sensitivity`, `exp3_scatter`, `.csv` and `.png`),
   `results/leaps.gif`, `results/leaps.png`, `results/leap_simulator.gif` and
-  `results/leap_simulator_table.csv` (and `results/leap_simulator.mp4`, only with the
+  `results/leap_simulator_table.csv`, `results/maxleap.csv`, `results/maxleap.md`,
+  `results/bone_comparison.csv`, `.png` and `.md` (and `results/leap_simulator.mp4`, only with the
   optional extra `video`). All of these are built from
   `results/segment_lengths.csv`.
 - Needs the CT scans in `data/scans/`: only placing landmarks again and re-rendering the

@@ -463,6 +463,68 @@ Assumptions (M9):
   estimate (flags, checks); the other table lines carry status, source
   of f, and low/central/high leap and rise.
 
+### M10 Same muscle, different bones
+(User-ordered amendment, additive. Nothing in M0-M9 changes.)
+
+Goal: hold the muscle the same for every animal and show how much of
+the difference in leaping comes from the bones alone.
+
+Method (src/leapsim/bonecompare.py):
+- Shared muscle, read from results/published_muscle.csv: f = the median
+  of the pooled published muscle fractions (rows used for f_pool), w =
+  rows w_low / w_central / w_high, p = the published maximum muscle
+  power in W per kg of muscle (row used for check_power_limit), k = the
+  published peak take-off force in body weights (row used for
+  check_force_peak).
+- Three limits on the push over d = L (1 - c), c = 0.40 assumed:
+  (1) energy: Model C with the shared f and w;
+  (2) power: constant power P = p f m, m v dv/dx = P / v - m g
+      sin(theta), integrated numerically (scipy) from a small positive
+      start speed with a convergence check; left out, with a message on
+      screen, if the file has no power value in W per kg of muscle;
+  (3) force: mean push force at most k body weights, v^2 = 2 g d
+      (k - sin(theta)) through takeoff.takeoff_speed.
+- Leap = the smallest of the available limits; the binding limit is
+  reported for each animal.
+- Shown for the measured animals at their real masses, at one common
+  mass (the lemur's), and as a sweep of leap against total leg length
+  (0.5x to 2x) at fixed mass. Relative leg length L / mass^(1/3) and
+  the proportions L1 : L2 : L3 are reported.
+- Outputs through run_all: results/bone_comparison.csv, .png, .md; the
+  page section "Same muscle, different bones"; "same_muscle" in the
+  API answers.
+
+Pass rule: identical muscle inputs for every animal; no tuned parameter;
+the binding limit is reported; the write-up states what
+bone features the model can and cannot see.
+
+Assumptions (M10):
+- "Average muscle" is the median of the pooled published fractions,
+  the rule Model C already uses for a borrowed fraction (0.14); the
+  mean of the same rows would be 0.162.
+- The power and force rows give a low and a high value only; the
+  central value is their midpoint.
+- A published PEAK force is used as the MEAN push force (generous).
+  The row is force_peak_strepsirhines (6 to 12 body weights), not the
+  3 body weights of the lab jumps in results/published_leaps.csv,
+  which were not maximal leaps.
+- The power is constant through the push and no tendon spring is
+  modelled.
+- Each limit is taken at its own best take-off angle and the leap is
+  the smallest of the three ranges.
+- The best angle of the power limit is searched on a 1 degree grid and
+  refined with a parabola.
+- Low and high vary w, p and k; f stays at the shared central value.
+- In this model only the total leg length enters; the proportions do
+  not change any number (no joint moment arms). Body mass cancels, so
+  the real-mass and common-mass leaps are equal; the toggle on the page
+  changes the mass, relative leg length and energy columns only.
+- Uploaded animals get the same shared muscle in this section,
+  whatever muscle_fraction or taxon_group their row carries.
+- An answer for more than 150 animals carries the numbers of this
+  section for the first 15 rows and the chosen one only (the 1.5 MB
+  budget of one answer), and the page says so.
+
 ## 7. Limits to state in the write-up
 - One animal per species.
 - Scans are cadavers. Bones only, no muscle data.

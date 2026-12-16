@@ -8,7 +8,7 @@ No TIFFs are read and no network is used.
 import sys
 from pathlib import Path
 
-from leapsim import analyze, animate, experiments, maxleap, measure, simvideo, takeoff
+from leapsim import analyze, animate, bonecompare, experiments, maxleap, measure, simvideo, takeoff
 
 REPO = Path(__file__).resolve().parents[2]
 RESULTS_DIR = experiments.RESULTS_DIR
@@ -26,6 +26,7 @@ REGENERATED = (
     "leaps.gif", "leaps.png",
     "leap_simulator.gif", "leap_simulator_table.csv",
     maxleap.CSV_NAME, maxleap.MD_NAME,
+    bonecompare.CSV_NAME, bonecompare.PNG_NAME, bonecompare.MD_NAME,
 )
 SKIPPED_LINE = (
     "SKIPPED (needs local data): results/segment_lengths.csv is used as committed; rebuilding it needs "
@@ -131,6 +132,14 @@ def run(out_dir=None, data_dir=None):
     for m in maxleap.measured_estimates(c, table):
         print(f"maximum estimate, {m['animal']} ({m['species']}): {m['estimate']['headline']}")
     print(maxleap.validation_line(maxleap.validation(c, table)))
+
+    # M10: same muscle, different bones (three limits with one shared muscle for every animal)
+    for path in bonecompare.write_results(out_dir, c, table):
+        wrote(path)
+    for a in bonecompare.compare(table, c)["animals"]:
+        lim = a["common"]["central"]
+        print(f"same muscle, {a['animal']} leg ({a['L_m'] * 1000:.0f} mm): leap {lim['leap_m']:.2f} m, "
+              f"set by the {lim['binding_label']}")
 
     missing = [name for name in REGENERATED if not (out_dir / name).is_file()]
     print()

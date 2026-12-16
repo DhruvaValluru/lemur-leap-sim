@@ -209,6 +209,12 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .max-card ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .max-card li { font-size: 13px; color: var(--warn-ink); background: var(--warn-bg); border-left: 3px solid var(--warn-line); padding: 4px 8px; border-radius: 4px; }
 .max-validation { margin: 12px 0 0; font-size: 14px; }
+/* same muscle, different bones */
+.sm-meaning { margin: 12px 0 0; font-size: 15px; max-width: 95ch; }
+#sm-messages { margin-top: 8px; }
+#sm-messages:empty { display: none; }
+#sm-table td.binding { font-weight: 700; box-shadow: inset 0 -3px 0 var(--accent); }
+#sm-table td.leap { font-weight: 700; }
 .failed { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
 .failed summary { cursor: pointer; font-weight: 600; color: var(--accent); font-size: 16px; }
 .tile .verdict { font-size: 13px; font-weight: 600; margin: 6px 0 0; color: var(--warn-ink); }

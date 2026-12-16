@@ -53,7 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from leapsim import analyze, bones, experiments, lemur, maxleap, reference, simvideo, takeoff
+from leapsim import analyze, bonecompare, bones, experiments, lemur, maxleap, reference, simvideo, takeoff
 
 HOST = "127.0.0.1"           # never anything else
 DEFAULT_PORT = 8765
@@ -180,6 +180,7 @@ def reference_payload(c):
                 k_peak_limit=experiments.K_PEAK_LIMIT,
                 model_keys=list(reference.MODEL_KEYS), model_labels=dict(reference.MODEL_LABELS),
                 main_model=reference.MAX_ESTIMATE, maxleap=maxleap_payload(c),
+                same_muscle=bonecompare.page_payload(c),
                 model_short=dict(simvideo.SHORT), model_colours=dict(simvideo.MODEL_COLOURS),
                 model_colours_dark=dict(MODEL_COLOURS_DARK), limits=limits(),
                 video=sorted(suffix[1:] for suffix in prerendered()))
@@ -279,6 +280,17 @@ def analyze_payload(body, content_type, query):
     result["rows"] = [r if (chosen is not None and r["row"] == chosen["row"]) else
                       dict(r, max_estimate=maxleap.compact(r["max_estimate"])) for r in result["rows"]]
     result["limits"] = limits()
+    # same muscle, different bones: the measured animals and the paragraph at this c. A very long table
+    # keeps the numbers of its first rows and of the chosen one only (the size budget of one answer).
+    result["same_muscle"] = bonecompare.page_update(c)
+    n = len(result["rows"])
+    if n > bonecompare.WIRE_ALL_ROWS:
+        keep = bonecompare.WIRE_FIRST_ROWS
+        result["rows"] = [r if (i < keep or (chosen is not None and r["row"] == chosen["row"])) else
+                          {k: v for k, v in r.items() if k != "same_muscle"} for i, r in enumerate(result["rows"])]
+        result["same_muscle"]["rows_note"] = (
+            f"Your table has {n} animals. To keep the answer small, this section shows the first {keep} of them "
+            "and the one being played.")
     return result
 
 

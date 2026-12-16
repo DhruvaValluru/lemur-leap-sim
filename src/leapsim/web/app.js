@@ -40,6 +40,7 @@
     focus: "reference",  // which animal the close-up shows
     visible: { A: true, B: true, force_limited: true, max_estimate: true },
     theme: "light",
+    smMass: "real",     // same muscle, different bones: real | common body mass
     css: {},
     speed: 0.25,
     playing: false,
@@ -127,6 +128,7 @@
     if (state.reference) { renderTiles(); }
     layoutAndDraw();
     renderResults();
+    drawSameMuscle();
     drawLeg();
   }
 
@@ -372,10 +374,134 @@
       info.file + " (" + info.n_published_rows + " rows)." }));
   }
 
+  // Same muscle, different bones: every number and sentence comes from Python (leapsim.bonecompare).
+  // The measured animals come with the page data; the animals of the user's table carry their own.
+  var SM_COLOURS = { light: { energy: "#2a78d6", power: "#eb6834", force: "#1baf7a" },
+    dark: { energy: "#3a88e6", power: "#ee7340", force: "#1baf7a" } };
+  function sameMuscleInfo() {
+    if (!state.meta || !state.meta.same_muscle) { return null; }
+    var info = {}, base = state.meta.same_muscle, now = state.result ? state.result.same_muscle : null;
+    Object.keys(base).forEach(function (k) { info[k] = base[k]; });
+    // an analysis brings the parts that change with the crouch fraction (paragraph, measured animals)
+    if (now) { Object.keys(now).forEach(function (k) { info[k] = now[k]; }); }
+    return info;
+  }
+  function sameMuscleLines(info) {
+    var which = state.smMass, lines = [];
+    info.animals.forEach(function (a) { lines.push({ name: a.name, v: a.same_muscle[which], mine: false }); });
+    if (state.result) {
+      state.result.rows.forEach(function (r) {
+        if (r.same_muscle) { lines.push({ name: r.name, v: r.same_muscle[which], mine: true }); }
+      });
+    }
+    return lines;
+  }
+  function renderSameMuscle() {
+    var info = sameMuscleInfo();
+    if (!info) { return; }
+    $("sm-muscle").textContent = info.muscle_line;
+    $("sm-mass-note").textContent = info.mass_note[state.smMass] + (info.rows_note ? " " + info.rows_note : "");
+    $("sm-meaning").textContent = info.paragraph;
+    var msgs = $("sm-messages"); clear(msgs);
+    info.messages.forEach(function (m) { msgs.appendChild(el("li", { text: m })); });
+    var notes = $("sm-assumptions"); clear(notes);
+    [info.can_see, info.cannot_see].concat(info.assumptions).forEach(function (t) { notes.appendChild(el("li", { text: t })); });
+    notes.appendChild(el("li", { text: "Full account: " + info.report + ". Numbers: " + info.file + "." }));
+
+    var table = $("sm-table"); clear(table);
+    var head = el("tr");
+    [["animal", "", "left"], ["body mass", "kg"], ["leg length", "mm"], ["relative leg", "m per kg^⅓"]].concat(
+      info.limits.map(function (k) { return [info.limit_labels[k], "m"]; }),
+      [["leap = smallest", "m"], ["binding limit", "", "left"], ["energy budget", "J"]]).forEach(function (c) {
+      var th = el("th", { text: c[0], cls: c[2] || "", attrs: { scope: "col" } });
+      if (c[1]) { th.appendChild(el("small", { text: c[1] })); }
+      head.appendChild(th);
+    });
+    table.appendChild(el("thead", null, [head]));
+    var body = el("tbody");
+    var lines = sameMuscleLines(info);
+    lines.forEach(function (line) {
+      var v = line.v, tr = el("tr", { cls: line.mine ? "" : "reference" });
+      tr.appendChild(el("th", { text: clip(line.name, 60) + (line.mine ? " (your table)" : ""), attrs: { scope: "row" } }));
+      tr.appendChild(el("td", { cls: "num", text: fmt(v.mass_kg, 3) }));
+      tr.appendChild(el("td", { cls: "num", text: fmt(v.L_m * 1000, 1) }));
+      tr.appendChild(el("td", { cls: "num", text: fmt(v.rel_leg_length, 3) }));
+      info.limits.forEach(function (k) {
+        var x = v[k + "_m"];
+        tr.appendChild(el("td", { cls: "num" + (v.binding === k ? " binding" : ""), text: x === null ? "left out" : fmt(x, 2) }));
+      });
+      tr.appendChild(el("td", { cls: "num leap", text: fmt(v.leap_m, 2) }));
+      tr.appendChild(el("td", { cls: "left", text: info.limit_labels[v.binding] }));
+      tr.appendChild(el("td", { cls: "num", text: fmt(v.energy_J, 1) }));
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    drawSameMuscle();
+  }
+  function drawSameMuscle() {
+    var info = sameMuscleInfo();
+    if (!info) { return; }
+    var canvas = $("sm-bars"), ctx = canvas.getContext("2d"), css = state.css;
+    var width = Math.max(320, canvas.parentNode.clientWidth);
+    var all = sameMuscleLines(info), lines = all.slice(0, MAX_BAR_GROUPS), keys = info.available;
+    var cols = SM_COLOURS[state.theme === "dark" ? "dark" : "light"];
+    var labelW = Math.min(250, Math.max(130, width * 0.26)), right = 190, topPad = 34, barH = 12, gap = 3, groupGap = 16;
+    var groupH = keys.length * (barH + gap) - gap + groupGap;
+    var height = topPad + lines.length * groupH + 34;
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+    canvas.style.height = height + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = css.surface; ctx.fillRect(0, 0, width, height);
+    var lx = labelW;
+    ctx.font = "12px system-ui, sans-serif"; ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+    keys.forEach(function (k) {
+      ctx.fillStyle = cols[k]; roundRect(ctx, lx, 8, 12, 12, 3); ctx.fill();
+      ctx.fillStyle = css.ink; ctx.fillText(info.limit_labels[k], lx + 17, 19);
+      lx += 17 + ctx.measureText(info.limit_labels[k]).width + 18;
+    });
+    ctx.strokeStyle = css.ink; ctx.lineWidth = 2; ctx.strokeRect(lx + 1, 9, 22, 10);
+    ctx.fillStyle = css.ink; ctx.fillText("outlined = the smallest: this is the leap", lx + 30, 19);
+    var top = 0;
+    lines.forEach(function (l) { keys.forEach(function (k) { top = Math.max(top, l.v[k + "_m"]); }); });
+    var plotW = width - labelW - right, scale = plotW / top;
+    var step = niceStep(scale), digits = step < 0.1 ? 2 : (step < 1 ? 1 : 0);
+    var axisY = topPad + lines.length * groupH - groupGap / 2;
+    for (var i = 0; i * step <= top + 1e-9; i++) {
+      var x = labelW + i * step * scale;
+      ctx.strokeStyle = css.line; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x + 0.5, topPad - 4); ctx.lineTo(x + 0.5, axisY + 5); ctx.stroke();
+      ctx.fillStyle = css.muted; ctx.textAlign = "center"; ctx.font = "12px system-ui, sans-serif";
+      ctx.fillText((i * step).toFixed(digits) + " m", x, axisY + 20);
+    }
+    lines.forEach(function (l, gi) {
+      var y0 = topPad + gi * groupH;
+      ctx.fillStyle = css.ink; ctx.textAlign = "right"; ctx.font = (l.mine ? "" : "600 ") + "12.5px system-ui, sans-serif";
+      var label = l.name;
+      while (label.length > 4 && ctx.measureText(label).width > labelW - 14) { label = clip(label, label.length - 1); }
+      ctx.fillText(label, labelW - 10, y0 + (groupH - groupGap) / 2 + 4);
+      keys.forEach(function (k, ki) {
+        var v = l.v[k + "_m"], y = y0 + ki * (barH + gap), binds = l.v.binding === k;
+        ctx.fillStyle = cols[k];
+        ctx.fillRect(labelW, y, Math.max(1, v * scale), barH);
+        if (binds) { ctx.strokeStyle = css.ink; ctx.lineWidth = 2; ctx.strokeRect(labelW + 1, y + 1, Math.max(1, v * scale) - 2, barH - 2); }
+        ctx.fillStyle = css.ink; ctx.textAlign = "left";
+        ctx.font = (binds ? "700 " : "") + "11.5px ui-monospace, Menlo, monospace";
+        ctx.fillText(v.toFixed(2) + " m" + (binds ? "  leap (" + info.limit_labels[k] + ")" : ""), labelW + v * scale + 6, y + barH - 1);
+      });
+    });
+    ctx.strokeStyle = css.strong; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(labelW, topPad - 4); ctx.lineTo(labelW, axisY + 5); ctx.stroke();
+    if (all.length > lines.length) {
+      $("sm-mass-note").textContent += " The chart shows the first " + lines.length + " of " + all.length + " animals; the table has all of them.";
+    }
+  }
+
   function renderReference(ref, notes) {
     var a = ref.animal;
     var mine = userRow();
     renderHeadline();
+    renderSameMuscle();
     $("sim-sub").textContent = "The lemur is one measured " + a.common_name + " (" + a.name + ", leg " +
       fmt(a.L_m * 1000, 0) + " mm, " + a.mass_kg + " kg)" +
       (mine ? ". Your animal, " + clip(mine.name, 40) + ", has the plain brown coat." : ". Add your own animal below to see it leap beside the lemur.");
@@ -1382,6 +1508,9 @@
     document.querySelectorAll('input[name="speed"]').forEach(function (radio) {
       radio.addEventListener("change", function () { if (radio.checked) { state.speed = parseFloat(radio.value); draw(); } });
     });
+    document.querySelectorAll('input[name="sm-mass"]').forEach(function (radio) {
+      radio.addEventListener("change", function () { if (radio.checked) { state.smMass = radio.value; renderSameMuscle(); } });
+    });
     document.querySelectorAll('input[name="view"]').forEach(function (radio) {
       radio.addEventListener("change", function () { if (radio.checked) { setView(radio.value); } });
     });
@@ -1465,7 +1594,7 @@
     var resizeTimer = null;
     window.addEventListener("resize", function () {
       window.clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(function () { layoutAndDraw(); drawBars(); drawLeg(); }, 80);
+      resizeTimer = window.setTimeout(function () { layoutAndDraw(); drawBars(); drawSameMuscle(); drawLeg(); }, 80);
     });
   }
 
