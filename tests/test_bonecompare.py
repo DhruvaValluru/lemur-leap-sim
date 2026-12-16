@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from scipy.optimize import minimize_scalar
 
-from leapsim import G, analyze, bonecompare, flight, maxleap, measure, reference, run_all, takeoff
+from leapsim import G, analyze, bonecompare, experiments, flight, maxleap, measure, reference, run_all, takeoff
 
 REPO = Path(__file__).resolve().parents[1]
 LEMUR = reference.reference_animal()
@@ -329,3 +329,37 @@ def test_spec_readme_and_page_name_the_section():
     assert 'name="sm-mass"' in html and "real body mass" in html and "same body mass" in html
     js = (REPO / "src" / "leapsim" / "web" / "app.js").read_text(encoding="utf-8")
     assert "same_muscle" in js and "sm-bars" in js
+
+
+def test_check_findings_loris_caveat_headline_link_secondary_source_and_force_sensitivity(tmp_path):
+    # the loris figure carries the published "never seen to leap" sentence, on the page and in the write-up
+    quote = next(r["quote"] for r in experiments.PUBLISHED if r["taxon"] == "LTAR")
+    assert "never seen to leap" in quote
+    for c in (0.4, None):
+        notes = " ".join(bonecompare.assumptions(c, RESULT["muscle"]))
+        assert quote in notes and "row LTAR" in notes and "Loris tardigradus leg" in notes
+        assert "headline" in notes and "energy limit of the lemur leg" in notes and "no tendon spring" in notes
+        assert "ALL hind-limb muscle" in notes and "extensor" in notes
+    page = bonecompare.page_payload()
+    assert any(quote in text for text in page["assumptions"])
+    # the headline really is this section's energy limit for the lemur
+    lemur = next(a for a in RESULT["animals"] if a["animal"] == LEMUR["name"])
+    assert lemur["real"]["central"]["limits"]["energy"]["max_range_m"] == pytest.approx(
+        maxleap.estimate(LEMUR["L1_m"], LEMUR["L2_m"], LEMUR["L3_m"], LEMUR["mass_kg"])["central"]["max_range_m"])
+    assert "secondary source" in bonecompare.muscle_line(RESULT["muscle"])
+    # the unused lab force figure: computed, reported, and it changes no number of the comparison
+    sens = bonecompare.force_sensitivity(RESULT)
+    assert sens["k"] == reference.published_force_limit()["k"] < RESULT["muscle"]["k"]["low"]
+    for s, a in zip(sens["animals"], RESULT["animals"]):
+        d = a["common"]["central"]["d_m"]
+        assert s["force_m"] == pytest.approx(flight.best_angle(d, sens["k"])[1])
+        assert s["would_bind"] == (s["force_m"] < a["common"]["central"]["leap_m"])
+        assert a["common"]["central"]["k"] == RESULT["muscle"]["k"]["central"]
+    line = bonecompare.sensitivity_line(RESULT)
+    assert "not used" in line and f"{sens['k']:g} body weights" in line
+    md = bonecompare.write_results(tmp_path)[2].read_text()
+    assert line in md and quote in md
+    committed = (experiments.RESULTS_DIR / bonecompare.MD_NAME).read_text()
+    assert line in committed and quote in committed
+    readme = (experiments.RESULTS_DIR.parent / "README.md").read_text()
+    assert "never seen to leap" in readme.split("### Same muscle, different bones")[1].split("\n### ")[0]

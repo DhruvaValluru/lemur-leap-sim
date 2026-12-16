@@ -73,7 +73,7 @@ def _low_high(row):
     if not lo <= hi:
         raise ValueError(f"{maxleap.PUBLISHED_FILE}: row {row['id']} has model_value above model_value_high")
     return dict(low=lo, central=0.5 * (lo + hi), high=hi, source_id=row["id"], quote=row["exact_quote"],
-                citation=row["citation"], units=row["units"])
+                citation=row["citation"], units=row["units"], secondary="not opened" in row["sample_condition"])
 
 
 def shared_muscle(rows=None):
@@ -328,11 +328,63 @@ def muscle_line(muscle):
             f"{', '.join(dict.fromkeys(w['source_ids']))})")
     if p:
         text += (f", muscle power {p['central']:g} W per kg of muscle (midpoint of the published "
-                 f"{p['low']:g} to {p['high']:g}; row {p['source_id']})")
+                 f"{p['low']:g} to {p['high']:g}; row {p['source_id']}"
+                 + ("; a secondary source: the range as another paper summarises it, the original papers were "
+                    "not opened" if p.get("secondary") else "") + ")")
     if k:
         text += (f", and a mean push force of at most {k['central']:g} body weights (midpoint of the published "
                  f"PEAK forces {k['low']:g} to {k['high']:g}; row {k['source_id']})")
     return text + f". All from {muscle['file']}."
+
+
+def never_leaps_notes():
+    """One sentence for each measured taxon whose row in results/published_leaps.csv says, in its
+    quote, that the animals are never seen to leap. Words from that file only."""
+    out = []
+    for row in experiments.PUBLISHED:
+        if "never seen to leap" in row.get("quote", ""):
+            common = experiments.SPECIES[row["taxon"]][0]
+            out.append(
+                f"The figure for the {common} leg is what its leg length would allow with the shared muscle, not a "
+                f"leap the animal makes: the published source says \"{row['quote']}\" (results/published_leaps.csv, "
+                f"row {row['taxon']}).")
+    return out
+
+
+def force_sensitivity(result):
+    """What the force limit would be with the OTHER published force figure, which is not used.
+
+    The lab running jumps of results/published_leaps.csv (reference.published_force_limit) give a
+    smaller k. Returns None if that sentence is missing, else {k, file, animals: [{animal, species,
+    force_m, leap_m, binding, would_bind (bool: this force limit is below the leap)}]}; central
+    values at the common mass. Nothing here changes a number of the comparison.
+    """
+    try:
+        pub = reference.published_force_limit()
+    except ValueError:
+        return None
+    out = []
+    for a in result["animals"]:
+        lim = a["common"]["central"]
+        _theta, rng = flight.best_angle(lim["d_m"], pub["k"])
+        out.append(dict(animal=a["animal"], species=a["species"], force_m=rng, leap_m=lim["leap_m"],
+                        binding=lim["binding"], would_bind=rng < lim["leap_m"]))
+    return dict(k=pub["k"], file=pub["file"], animals=out)
+
+
+def sensitivity_line(result):
+    """force_sensitivity as one sentence ('' if there is nothing to say)."""
+    sens = force_sensitivity(result)
+    if sens is None or not result["muscle"]["k"]:
+        return ""
+    parts = "; ".join(f"{a['species']} leg {a['force_m']:.2f} m (" + ("below" if a["would_bind"] else "above")
+                      + f" its leap of {a['leap_m']:.2f} m)" for a in sens["animals"])
+    binds = [a["species"] for a in sens["animals"] if a["would_bind"]]
+    return (f"Sensitivity, not used: which limit binds depends on the force figure. The other published force "
+            f"figure in this project is {sens['k']:g} body weights, from lab running jumps that were not maximal "
+            f"({sens['file']}, notes of the lemur row), so it is left out. With it the force limit would be: {parts}. "
+            + (f"The force limit would then set the leap for: {', '.join(binds)}." if binds else
+               "The binding limits would not change."))
 
 
 def assumptions(c, muscle):
@@ -361,6 +413,14 @@ def assumptions(c, muscle):
         "These numbers are not predictions of what the species do, and they do not rank the species. A real "
         "bushbaby leaps far beyond the figure for the bushbaby leg here: it has more leg muscle than the shared "
         "value and is reported to use a tendon spring (results/maxleap.md). The comparison isolates the leg length.",
+        *never_leaps_notes(),
+        "The headline estimate for the lemur (results/maxleap.md) uses the same muscle fraction and muscle work: it "
+        "is the energy limit of the lemur leg in this table. The leap in this section is lower because it adds "
+        + ("the power limit with no tendon spring." if muscle["p"] else "the other limits.") + " The two figures "
+        "answer different questions and do not contradict each other.",
+        "Inherited from Model C (results/maxleap.md): the central muscle work is per kg of ALL hind-limb muscle, "
+        "while the pooled muscle fractions count the extensor muscles only (both recorded in "
+        + muscle["file"] + ").",
         "ASSUMPTION: the leap is the smallest of the limits, each taken at its own best take-off angle.",
         "Standing leap, level landing, no air drag, no run-up. One animal per species; leg lengths from AI-placed "
         "landmarks that no human has checked. Nothing is fitted to any jump.",
@@ -641,6 +701,7 @@ def report_markdown(result):
         + "; ".join(f"{LIMIT_LABELS[limit]} {diff['limit_spread_pct'][limit]:.0f} %" for limit in have)
         + f"; the leap {diff['leap_spread_pct']:.0f} %.",
         "",
+        *([sensitivity_line(result), ""] if sensitivity_line(result) else []),
         "## Leap against leg length",
         "",
         f"The {result['reference']} leg scaled from 0.5 to 2 times its length, same proportions, same body mass "

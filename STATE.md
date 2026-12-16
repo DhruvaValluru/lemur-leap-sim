@@ -39,6 +39,7 @@ M9 a1 | Model C energy budget from results/published_muscle.csv (maxleap.py), bu
 M9 a2 | check fixes: uncited bushbaby fraction 0.40 demoted to a labelled sensitivity row, checks and flag on the high end, visible lab-jump line, Limits (denominators, excluded values), README claim removed | tests 821/821 here, 0 skipped | DONE, one local commit, not pushed; lemur unchanged 1.47 m (0.86-3.32); bushbaby check now FAILS: both published jumps outside 1.06-1.70 m
 M9 a3 | final gate and publish: clean tree, all check findings re-run and resolved, push 7089c4a..e45f952, fresh clone (run_all, pytest, app GET / and POST template carries max_estimate) | tests 821/821 here, 0 skipped; 809 + 12 skipped on the fresh clone (5 scan manifests, 2 mp4, 5 xlsx) | DONE, pushed
 M10 a1 | bonecompare.py: one shared published muscle, energy/power/force limits, leap = smallest; files, API, page section, SPEC M10 | tests 837/837, 0 skipped | DONE, committed locally (not pushed); power limit binds for all three legs (0.44 / 0.68 / 0.45 m)
+M10 a2 | check fixes, words only: loris "never seen to leap" caveat (from published_leaps.csv), headline-vs-power-limit sentence, secondary-source and w/f denominator notes, unused 3-body-weight force sensitivity line; no number of the comparison changed | tests 838/838 here, 0 skipped | DONE, pushed
 
 ## Lessons
 (max 8, carried into every builder prompt)

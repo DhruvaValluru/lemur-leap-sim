@@ -235,6 +235,19 @@ force limit. Nothing is fitted to any jump.
 - These are not predictions for the species and do not rank them. A real bushbaby leaps
   far beyond 0.44 m: it has more leg muscle than the shared value and is reported to
   use a tendon spring, which beats the direct power limit.
+- The loris figure (0.45 m) is what its leg length would allow with the shared muscle,
+  not a leap the animal makes: lorises are published as "never seen to leap"
+  (`results/published_leaps.csv`, row LTAR).
+- The headline of about 1.5 m for the lemur is the energy limit in this table (1.47 m).
+  The 0.68 m here is lower because this section adds the power limit with no tendon
+  spring; the two figures answer different questions.
+- The 250 to 400 W/kg is a secondary-source summary (the original papers were not
+  opened). The muscle work is per kg of all hind-limb muscle while the pooled fractions
+  count extensors only (inherited from Model C).
+- Sensitivity, not used: which limit binds depends on the force figure. With the 3 body
+  weights of the lab running jumps (left out: those jumps were not maximal) the force
+  limit would be 0.40 m for the bushbaby leg and 0.41 m for the loris leg, below their
+  power limits, and 0.83 m for the lemur leg, above its power limit.
 
 On the page the same numbers are in the section "Same muscle, different bones" of the
 Simulator tab, with a "real body mass / same body mass" toggle; uploaded animals appear

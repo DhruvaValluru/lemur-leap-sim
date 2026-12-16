@@ -12,7 +12,7 @@ With identical muscle the leaps are: Galago moholi leg (144 mm): 0.44 m, set by 
 
 ## The muscle every animal gets
 
-Every animal gets the same muscle: leg muscle 0.14 of body mass (the median of the 5 published fractions, rows f_galago_table4, f_marmoset_table4, f_squirrel_table4, f_bonobo_table4, f_human_table4), muscle work 60 J per kg of muscle (range 45 to 70; rows w_guinea_fowl, w_frog_total_hindlimb, w_frog_jump_muscles), muscle power 325 W per kg of muscle (midpoint of the published 250 to 400; row power_muscle_limit), and a mean push force of at most 9 body weights (midpoint of the published PEAK forces 6 to 12; row force_peak_strepsirhines). All from results/published_muscle.csv.
+Every animal gets the same muscle: leg muscle 0.14 of body mass (the median of the 5 published fractions, rows f_galago_table4, f_marmoset_table4, f_squirrel_table4, f_bonobo_table4, f_human_table4), muscle work 60 J per kg of muscle (range 45 to 70; rows w_guinea_fowl, w_frog_total_hindlimb, w_frog_jump_muscles), muscle power 325 W per kg of muscle (midpoint of the published 250 to 400; row power_muscle_limit; a secondary source: the range as another paper summarises it, the original papers were not opened), and a mean push force of at most 9 body weights (midpoint of the published PEAK forces 6 to 12; row force_peak_strepsirhines). All from results/published_muscle.csv.
 
 ## Method
 
@@ -49,6 +49,8 @@ Low to high (lowest and highest published muscle work, power and force; the musc
 
 Spread between the three legs, (largest - smallest) / largest: energy limit 8 %; power limit 35 %; force limit 52 %; the leap 35 %.
 
+Sensitivity, not used: which limit binds depends on the force figure. The other published force figure in this project is 3 body weights, from lab running jumps that were not maximal (results/published_leaps.csv, notes of the lemur row), so it is left out. With it the force limit would be: Galago moholi leg 0.40 m (below its leap of 0.44 m); Lemur catta leg 0.83 m (above its leap of 0.68 m); Loris tardigradus leg 0.41 m (below its leap of 0.45 m). The force limit would then set the leap for: Galago moholi, Loris tardigradus.
+
 ## Leap against leg length
 
 The LCAT_6848 leg scaled from 0.5 to 2 times its length, same proportions, same body mass (2.76 kg), same muscle:
@@ -84,5 +86,8 @@ The LCAT_6848 leg scaled from 0.5 to 2 times its length, same proportions, same 
 - ASSUMPTION: the central muscle power (325 W/kg) is the midpoint of the published range 250 to 400 W/kg; the power is taken as constant through the push, with no tendon spring. A spring loaded before take-off lets an animal beat this limit (bushbabies are reported to), so the power limit describes muscle working directly.
 - ASSUMPTION: the force limit uses a published PEAK force (6 to 12 body weights, midpoint 9) as the MEAN force of the push. A mean is below its peak, so this limit is generous.
 - These numbers are not predictions of what the species do, and they do not rank the species. A real bushbaby leaps far beyond the figure for the bushbaby leg here: it has more leg muscle than the shared value and is reported to use a tendon spring (results/maxleap.md). The comparison isolates the leg length.
+- The figure for the Loris tardigradus leg is what its leg length would allow with the shared muscle, not a leap the animal makes: the published source says "members of the subfamily Lorisinae are never seen to leap" (results/published_leaps.csv, row LTAR).
+- The headline estimate for the lemur (results/maxleap.md) uses the same muscle fraction and muscle work: it is the energy limit of the lemur leg in this table. The leap in this section is lower because it adds the power limit with no tendon spring. The two figures answer different questions and do not contradict each other.
+- Inherited from Model C (results/maxleap.md): the central muscle work is per kg of ALL hind-limb muscle, while the pooled muscle fractions count the extensor muscles only (both recorded in results/published_muscle.csv).
 - ASSUMPTION: the leap is the smallest of the limits, each taken at its own best take-off angle.
 - Standing leap, level landing, no air drag, no run-up. One animal per species; leg lengths from AI-placed landmarks that no human has checked. Nothing is fitted to any jump.
